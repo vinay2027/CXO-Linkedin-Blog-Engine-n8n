@@ -1,0 +1,135 @@
+{
+  "name": "Blog-Engine · 07 Email inbox (IMAP) to intake",
+  "nodes": [
+    {
+      "name": "New email (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "resolved",
+        "options": {
+          "customEmailConfig": "[\"UNSEEN\", [\"SUBJECT\", \"Blog-Engine\"]]"
+        }
+      },
+      "id": "400eed5d-0383-44f4-9cfe-bacbb3ab4a84"
+    },
+    {
+      "name": "Map email fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Maps an IMAP email to the 3 fields the intake workflow expects.\n// The intake itself checks the sender address and the [Blog-Engine] subject tag.\nconst j = $input.first().json || {};\nreturn [{ json: { from: String(j.from || ''), subject: String(j.subject || ''), body: String(j.textPlain || j.text || j.textHtml || j.html || '') } }];\n"
+      },
+      "id": "47510c5d-855d-4fe7-92a3-92d23d3d55e8"
+    },
+    {
+      "name": "Send to intake",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 04 Email intake and commands"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "from": "={{ $json.from }}",
+            "subject": "={{ $json.subject }}",
+            "body": "={{ $json.body }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "from",
+              "displayName": "from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "35eeb218-c02e-4dcf-a84a-35b8610a5c34"
+    }
+  ],
+  "connections": {
+    "New email (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Map email fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map email fields": {
+      "main": [
+        [
+          {
+            "node": "Send to intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

@@ -1,0 +1,1817 @@
+{
+  "name": "Blog-Engine · 04 Email intake and commands",
+  "nodes": [
+    {
+      "id": "1739e134-1812-4687-91e2-4b859a37ad51",
+      "name": "Mail from inbox router",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "subject"
+            },
+            {
+              "name": "body"
+            },
+            {
+              "name": "from"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "878c7d6c-4b06-4c4e-a793-6d9153c5af47",
+      "name": "Normalize and check sender",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst j = $input.first().json || {};\nconst src = (j.headers && j.body && typeof j.body === 'object') ? j.body : j;\nconst m = String(src.from || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i);\nconst from = m ? m[0].toLowerCase() : '';\nconst subject = String(src.subject || '');\nlet body = String(src.body || '').replace(/\\r/g, '');\nif (/<[a-z][\\s\\S]*>/i.test(body)) body = body.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/p>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');\nconst cut = body.search(/\\n\\s*(On [^\\n]{5,200}wrote:|-{2,}\\s*Original Message|From:\\s[^\\n]*(blog-bot@|Blog-Engine)|>)/i);\nif (cut > 0) body = body.slice(0, cut);\nbody = body.trim().slice(0, 8000);\nconst code = (subject.match(/#([A-HJ-NP-Z2-9]{6})\\b/) || [])[1] || '';\nconst allowed = from === 'you@example.com' && /blog-engine/i.test(subject);\nconst first = ((body.match(/^\\s*([A-Za-z]+)/) || [])[1] || '').toUpperCase();\nif (!allowed) return [];\nreturn [{ json: { from: from, subject: subject, body: body, code: code, first: first } }];"
+      }
+    },
+    {
+      "id": "7f3d3094-cd01-49b8-ab33-2d718e0d050e",
+      "name": "Test call (keep disabled)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        576
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blog-engine-intake-test",
+        "responseMode": "onReceived"
+      },
+      "webhookId": "f73d5b12-3606-44a3-b7d9-405898d6b7cc",
+      "disabled": true
+    },
+    {
+      "id": "e45c6601-9921-46ae-97b0-f00875c213b1",
+      "name": "Find the draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        448,
+        480
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?select=id,status,title,body_md,linkedin_text,version,approval_code,image_status,wix_post_id&approval_code=eq.{{ $json.code || 'NONE' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "3559af64-55de-4567-9796-6d9c3dd323ee",
+      "name": "Ask classifier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst M = { opus: 'anthropic/claude-opus-5.5', fact: 'google/gemini-3.1-pro-preview', haiku: 'anthropic/claude-haiku-5.5' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction thoughtBlock(st) { const ids = (st.research && st.research.thought_ids) || []; const t = st.thoughts.filter(function (x) { return ids.indexOf(x.id) >= 0; }); return t.length ? t.map(function (x) { return '- ' + x.body; }).join('\\n') : '(none this time)'; }\nconst RULES = [\n \"You write for the author, an HR Tech and AI thought leader. House rules:\",\n \"1. Topic: AI in HR and HR technology, focused on enterprise vendors and real products that exist today.\",\n \"2. Tone: always positive, optimistic and future-looking. Never negative, sarcastic, abusive or defamatory about any person, company or product. Frame any disagreement constructively.\",\n \"3. Style: engaging, professional, short and pointed. 600 to 900 words. Short paragraphs, 2 to 4 subheadings using ##, no filler, no hype words such as game-changer or revolutionize. Invite readers to explore the cited work.\",\n \"4. No hallucination: use ONLY facts found in the SOURCE excerpts given to you. Never invent facts, numbers, dates, quotes, product names, job titles or events. If unsure, leave it out.\",\n \"5. Credit: whenever you use an idea or fact from a source, name the author in that sentence and put the tag [[S:<id>]] right after the sentence, using the exact id given. Only quote words that appear verbatim in the excerpt.\",\n \"6. the author's own thoughts and predictions are written in first person (I believe..., My bet is...) and need no tag. Use only the thoughts given to you.\",\n \"7. No images, no emojis, no hashtags in the article.\"\n].join('\\n');\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\n\nconst n = $('Normalize and check sender').first().json;\nconst arts = JSON.parse($input.first().json.data || '[]'); const a = arts[0] || null;\nconst sys = 'You sort emails that the author sends to their blog assistant. Return JSON only: {\"intent\": \"save|approve|changes|reject|remove|urgent|question\", \"thoughts\": [\"each separate thought or opinion of the author, in their own words, lightly cleaned up\"], \"references\": [{\"url\": \"...\", \"note\": \"what they said about it\"}], \"change_request\": \"what to change, when intent is changes\", \"topic\": \"the topic, when they ask for an urgent article\", \"reply\": \"a short friendly answer when intent is question, else empty\"}. save = they share thoughts and/or links for future articles. approve, changes and reject are about a draft. remove = take a published article down completely. urgent = they want a new article written now. question = anything else. Only copy URLs that appear in the email.';\nconst user = 'SUBJECT: ' + n.subject + '\\n\\nEMAIL:\\n' + n.body + (a ? '\\n\\n(This email is about draft #' + a.approval_code + ': ' + a.title + ', status ' + a.status + ')' : '');\nreturn [{ json: { article: a, req: ask(M.haiku, sys, user, { max_tokens: 3000 }) } }];"
+      }
+    },
+    {
+      "id": "fc082f73-b879-40f3-9c4a-ae40f54806d2",
+      "name": "Classifier (Haiku 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "f279c696-84ad-4e76-8065-6e9d8484e270",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst M = { opus: 'anthropic/claude-opus-5.5', fact: 'google/gemini-3.1-pro-preview', haiku: 'anthropic/claude-haiku-5.5' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }\n\nconst n = $('Normalize and check sender').first().json; const a = $('Ask classifier').first().json.article; const r = $input.first().json;\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = { intent: 'question', reply: 'Sorry, I could not read that email. Could you send it again?' }; }\nlet intent = String(d.intent || 'question');\nconst kw = { APPROVE: 'approve', APPROVED: 'approve', REJECT: 'reject', REJECTED: 'reject', CHANGES: 'changes', CHANGE: 'changes', REMOVE: 'remove', DELETE: 'remove', URGENT: 'urgent', IMAGE: 'image', IMAGES: 'image', FINAL: 'image', PUBLISH: 'publish' };\nif (kw[n.first]) intent = kw[n.first];\nconst imgMail = /(image options|final images|\\]\\s*images\\b)/i.test(n.subject || '');\nif (imgMail && !(kw[n.first] && kw[n.first] !== 'changes')) { if (!kw[n.first] && /\\b(publish|post it|go live|looks good|approved?)\\b/i.test(n.body)) { intent = 'question'; d.reply = 'Nothing was changed or posted. To publish, reply to the final images email with PUBLISH as the first word. To finish an option, reply FINAL and its number.'; } else { intent = 'image'; } }\nlet route = 'reply', note = '', status = null;\nif (intent === 'publish' && n.first !== 'PUBLISH') { intent = 'question'; d.reply = 'To be safe, publishing needs the word PUBLISH as the first word of your reply.'; }\nif (intent === 'approve' && n.first.indexOf('APPROV') !== 0) { intent = 'question'; d.reply = 'It sounds like you may want to approve. To be safe, approvals need the word APPROVE as the first word of your reply.'; }\nconst needArt = ['approve', 'changes', 'reject', 'remove', 'image', 'publish'].indexOf(intent) >= 0;\nlet img = null;\nconst tag = a ? '#' + a.approval_code + ' (' + (a.title || 'untitled') + ')' : '';\nif (needArt && !a) { note = 'I could not tell which draft this is about. Please reply to the draft email itself so the subject keeps its #CODE.'; }\nelse if (intent === 'approve') { if (a.status === 'awaiting_approval') { route = 'status'; status = 'approved'; note = 'Approved draft ' + tag + '. Next, 3 image options for it will reach you by email in about a minute. Nothing is posted until you reply PUBLISH to the final images email.'; } else { note = 'Draft ' + tag + ' is ' + a.status.replace(/_/g, ' ') + ', so there was nothing to approve.'; } }\nelse if (intent === 'reject') { route = 'status'; status = 'rejected'; note = 'Rejected draft ' + tag + '. It will not be published.'; }\nelse if (intent === 'remove') { if (!a.title || norm(n.subject).indexOf(norm(a.title)) < 0) { note = 'Nothing was removed. As a safety check, a REMOVE needs the full article title in the subject line, along with #' + a.approval_code + '. Reply to the draft email (its subject already has both) and start with REMOVE.'; } else { route = 'status'; status = 'removed'; note = 'Marked ' + tag + ' as removed. It will not be published. If it is already live, take it down by hand on your website and LinkedIn.'; } }\nelse if (intent === 'changes') { const req = String(d.change_request || n.body.replace(/^\\s*changes?\\s*:?\\s*/i, '')).trim(); if (!req) { note = 'What would you like changed in ' + tag + '?'; } else { route = 'changes'; d.change_request = req; } }\nelse if (intent === 'urgent') { route = 'urgent'; d.topic = String(d.topic || n.body.replace(/^\\s*urgent\\s*:?\\s*/i, '')).trim().slice(0, 500); note = 'On it. I am researching and writing an urgent article' + (d.topic ? ' on: ' + d.topic : '') + '. The draft will reach you by email for approval, usually within 15 minutes.'; }\nelse if (intent === 'image') { if (['approved', 'published'].indexOf(a.status) < 0) { note = 'Images are made after the text is approved. Draft ' + tag + ' is ' + a.status.replace(/_/g, ' ') + '. Reply APPROVE to the draft email first.'; } else { const ib = n.body.replace(/^\\s*changes?\\s*:?\\s*/i, ''); const im = ib.match(/^\\s*(images?|final)\\b\\s*(?:option\\s*)?#?([1-3])?\\s*[:.,-]?\\s*([\\s\\S]*)$/i); img = im ? { mode: /^final/i.test(im[1] || '') ? 'final' : 'revise', pick: im[2] || '', notes: String(im[3] || '').trim().slice(0, 2000) } : { mode: 'revise', pick: '', notes: ib.trim().slice(0, 2000) }; if (img.mode === 'final' && !img.pick) { note = 'Which option should I finish? Reply FINAL 1, FINAL 2 or FINAL 3.'; img = null; } else { route = 'images'; } } }\nelse if (intent === 'publish') { if (a.status !== 'approved') { note = 'Draft ' + tag + ' is ' + a.status.replace(/_/g, ' ') + ', so nothing was published. Only an approved draft can be published.'; } else if (a.image_status !== 'final') { note = 'The final images for ' + tag + ' are not ready yet, so nothing was published. Reply to the image email with FINAL and the option number first.'; } else if (a.wix_post_id) { note = tag + ' is already on your website, so nothing more was posted.'; } else { route = 'publish'; note = 'Publishing ' + tag + ' to your website and your LinkedIn now. You will get an email with both links in a few minutes.'; } }\nelse if (intent === 'save') { route = 'save'; }\nelse { note = d.reply || 'Got it.'; }\nconst thoughts = (d.thoughts || []).map(function (t) { return String(t).trim(); }).filter(function (t) { return t.length > 3; }).slice(0, 10);\nconst bodyUrls = n.body.match(/https?:\\/\\/[^\\s<>\"')\\]]+/g) || [];\nconst refs = []; const seen = {};\n(d.references || []).forEach(function (x) { const u = String(x.url || '').replace(/[.,;]+$/, ''); if (u && n.body.indexOf(u) >= 0 && !seen[u]) { seen[u] = 1; refs.push({ url: u, note: String(x.note || '') }); } });\nbodyUrls.forEach(function (u) { u = u.replace(/[.,;]+$/, ''); if (!seen[u]) { seen[u] = 1; refs.push({ url: u, note: '' }); } });\nif (route === 'save' && !thoughts.length && !refs.length) { route = 'reply'; note = 'I did not find a thought or a link to save in that email.'; }\nreturn [{ json: { route: route, intent: intent, status: status, note: note, article: a, data: d, img: img, thoughts: thoughts, refs: refs, mail: n, cost: cost('intake', r),\n  log: { channel: 'email', sender: n.from, subject: n.subject, raw_text: n.body.slice(0, 4000), intent: intent, article_id: a ? a.id : null, result: route + (status ? ':' + status : '') } } }];\n"
+      }
+    },
+    {
+      "id": "ebcb7954-7a6f-4f95-8cf6-c39b29bda4b7",
+      "name": "Log command",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1344,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/commands_log",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.log) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f219f959-716f-4514-9810-2f4bc005e4a7",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        432
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "save"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "save"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "status"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "status"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "changes"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "changes"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "urgent"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "urgent"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "images"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "images"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide').first().json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "publish"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "publish"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "reply"
+        }
+      }
+    },
+    {
+      "id": "1715c872-292a-49b0-b381-883f3a1f0731",
+      "name": "Save thoughts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5152,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/thoughts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Decide').first().json.thoughts.map(t => ({ body: t, channel: 'email' }))) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "82311a17-f660-4bb5-8c16-2a78f75ba428",
+      "name": "Save references",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5376,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/references_inbox",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Decide').first().json.refs.map(r => ({ url: r.url, note: r.note, channel: 'email' }))) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "79676b59-9b28-4ea9-aca2-83dcac81061d",
+      "name": "Write saved reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst D = $('Decide').first().json;\nconst exp = new Date(Date.now() + 122 * 864e5).toISOString().slice(0, 10);\nlet h = '<p>Saved for your next articles:</p>';\nif (D.thoughts.length) h += '<p><b>Thoughts</b> (each is used until ' + exp + ', then deleted for good):</p><ul>' + D.thoughts.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';\nif (D.refs.length) h += '<p><b>Links</b> (each is opened and checked before it is used):</p><ul>' + D.refs.map(function (r) { return '<li><a href=\"' + esc(r.url) + '\">' + esc(r.url) + '</a>' + (r.note ? ' - ' + esc(r.note) : '') + '</li>'; }).join('') + '</ul>';\nreturn [{ json: { subject: reSubj(D.mail), html: wrap(h) } }];"
+      }
+    },
+    {
+      "id": "4adff100-41f8-4ba9-84b2-33efdf9fe21a",
+      "name": "Email reply to author",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5824,
+        480
+      ],
+      "parameters": {
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true,
+      "webhookId": "664566f9-ae33-4dc6-a099-0107bf84133a"
+    },
+    {
+      "id": "7d65ff71-702c-4aef-87f6-edd8b5e1023e",
+      "name": "Set draft status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5376,
+        192
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?id=eq.{{ $('Decide').first().json.article.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ status: $('Decide').first().json.status, updated_at: $now.toISO() }, $('Decide').first().json.status === 'removed' ? { removed_at: $now.toISO() } : {})) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "9cef40f6-2f65-442a-855a-e0a81edcacf2",
+      "name": "Write status reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst D = $('Decide').first().json;\nreturn [{ json: { subject: reSubj(D.mail), html: wrap('<p>' + esc(D.note) + '</p>') } }];"
+      }
+    },
+    {
+      "id": "a5583967-3c41-4164-8eeb-641eb233e2f9",
+      "name": "Get cited sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        480
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_citations?select=source_item_id,source_items(id,url,title,author_name,published_at)&article_id=eq.{{ $('Decide').first().json.article.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "7799e693-6825-4417-a94c-7dfaa61ff814",
+      "name": "List cited pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst rows = JSON.parse($input.first().json.data || '[]');\nconst out = rows.filter(function (r) { return r.source_items; }).map(function (r) { const s = r.source_items; return { json: { id: s.id, url: s.url, title: s.title, author: s.author_name, date: String(s.published_at || '').slice(0, 10) } }; });\nreturn out.length ? out : [{ json: { id: null, url: null } }];"
+      }
+    },
+    {
+      "id": "a98f0dde-c110-4278-b286-7ba404a73ccc",
+      "name": "Open cited pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2240,
+        480
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url || 'https://invalid.invalid/' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "52df321b-42af-4a34-9c5e-c583076b59a2",
+      "name": "Ask reviser",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const M = { opus: 'anthropic/claude-opus-5.5' };\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\n// ===== EDIT ME: your voice. Keep this block identical in \"Article cycle > Settings\" and \"Email intake > Ask reviser\". =====\nconst AUTHOR = 'Your Name';\nconst AUTHOR_ROLE = 'founder and CEO of Your Company, an HR tech company';\nconst READER = 'enterprise CHROs and HR leaders at large companies';\nconst TOPIC = 'AI in HR and HR technology, focused on enterprise vendors and real products that exist today';\n// ===== end of EDIT ME =====\nconst PROFILE = [\n \"AUTHOR PROFILE (the author's own experience; public facts you may use as given, without a source tag; never stretch or add to them):\",\n // EDIT ME: replace these lines with 5 to 15 short, PUBLIC facts about you. Keep unannounced deals, partners and plans OUT.\n \"- \" + AUTHOR + \" is \" + AUTHOR_ROLE + \".\",\n \"- (example) They led the launch of <a product or program> and can share what worked.\",\n \"- (example) Their belief: <one position you would defend on stage>.\"\n].join('\\n');\nconst RULES = [\n \"You write for \" + AUTHOR + \", \" + AUTHOR_ROLE + \". House rules:\",\n \"1. Topic: \" + TOPIC + \".\",\n \"2. Tone: always positive, optimistic and future-looking. Never negative, sarcastic, abusive or defamatory about any person, company or product. Frame any disagreement constructively.\",\n \"3. Style: this is read on LinkedIn, so it must be warm, engaging and professional, never dry or report-like. 600 to 900 words. Open with a strong hook in the first one or two lines. Back key points with concrete data from the sources (numbers, percentages, results) to build credibility. Balance VAK language: mix visual words (see, picture, clear), auditory words (hear, say, conversation) and kinesthetic words (feel, grasp, hands-on), so every reader connects. Write like a trusted peer: use you and we, paragraphs of 1 to 3 sentences, varied sentence length, 2 to 4 ## subheadings that pull the reader forward. End with a forward-looking takeaway and one question that invites comments.\",\n \"4. No hallucination: use ONLY facts found in the SOURCE excerpts, the AUTHOR PROFILE and the AUTHOR THOUGHTS given to you. Never invent facts, numbers, dates, quotes, product names, job titles or events. If unsure, leave it out.\",\n \"5. Credit without repeating names: name a person in full the first time you use their work. After that, do not repeat the name; refer to 'that piece', 'the same report', 'the podcast' or the idea itself. Name any one person at most TWO times in the whole article, and only ONCE in a LinkedIn post. Every sentence that uses a source still ends with its tag [[S:<id>]], using the exact id given. Do not use more than 3 sentences from any one source. The closing does not list the authors again (a sources list is added automatically). Only quote words that appear verbatim in the excerpt.\",\n \"6. The author's own thoughts, predictions and experience are written in first person (I believe..., At my company we...) and need no tag. Use only the thoughts and profile facts given to you.\",\n \"7. No images, no emojis, no hashtags in the article.\",\n \"8. Sources: use at most ONE piece per person. Never cite two different pieces by the same author. Only use sources published in the last 15 days.\",\n \"9. Reader: \" + READER + \". Every paragraph should answer: why does this matter to this reader, and what can they picture doing next?\",\n \"10. Persona: the author is an operator first and writes honestly about what works. They run the experiments themselves and share decisions and lessons (including mistakes). Where it fits naturally, add ONE short first-person line from the AUTHOR PROFILE that shows they have done this themselves. Never more than one or two such lines; the article is about the topic, not a sales pitch. Never pitch the author's company or products, never ask readers to buy.\",\n \"11. Positioning: present the author as a thought leader and practitioner in this topic. Describe their work only as the AUTHOR PROFILE does.\",\n \"12. Hooks: pick ONE of these openers that fits the sources: a quote from a named executive; a respectful contrarian take on a widely repeated claim; a hard number with a surprise; a short personal scene from the AUTHOR PROFILE; a time anchor or a this-week news moment. Do not open with a question, a definition, or a line like 'AI is changing everything'. Borrow the shape of a hook, never another writer's words.\",\n \"13. Sound human (anti-AI rules): never use these words: leverage, navigate, unlock, empower, delve, tapestry, synergy, game-changer, revolutionize, thought leadership, deep dive, streamline, foster, robust, holistic, nuanced, landscape, paradigm, resonate, comprehensive, facilitate, catalyst, seamless, pivotal, transformative, testament, elevate, embark. Never use these phrases: In today's fast-paced world; It's worth noting; Here's the thing; Let me share; The key takeaway is; At the end of the day; Not only... but also; It's not X, it's Y; Let that sink in. No em dashes or en dashes as separators (use a period, comma or new line). No stacked groups of three adjectives or three short fragments. Prefer specific numbers, names and timeframes over vague words like many, various or significant.\",\n \"14. Private: never mention unannounced deals, bids, partners, board plans or new ventures. Use only the AUTHOR PROFILE as given.\",\n \"15. The author's view alongside the others: this is the author's article, not a roundup. Right after the hook, and in every ## section, add 1 to 3 sentences of their own first-person view: what it means for the reader, where they agree or add a different angle, what they would do next, or where they think it goes. About a quarter of the article should be in their voice. Views are framed as opinion (I believe, My take, I would) and never add new facts; any fact in them comes from the AUTHOR PROFILE or AUTHOR THOUGHTS.\"\n].join('\\n');\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\n\nconst D = $('Decide').first().json; const a = D.article;\nconst list = $('List cited pages').all().map(function (i) { return i.json; });\nconst res = $input.all().map(function (i) { return i.json || {}; });\nconst dec = function (s) { return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#8217;|&rsquo;/g, \"'\").replace(/&quot;|&#8220;|&#8221;|&ldquo;|&rdquo;/g, '\"').replace(/&[a-z#0-9]+;/gi, ' '); };\nconst pool = [];\nlist.forEach(function (p, k) { if (!p.id) return; const r = res[k] || {}; const html = String(r.body || r.data || ''); const main = (html.match(/<article[\\s\\S]*?<\\/article>/i) || html.match(/<main[\\s\\S]*?<\\/main>/i) || [html])[0];\n  const text = dec(main.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\n  const status = Number(r.statusCode || 0);\n  if (status >= 200 && status < 300 && text.length > 400) pool.push({ id: p.id, author: p.author, title: p.title, url: p.url, date: p.date, excerpt: text.slice(0, 6000) }); });\nconst st = { pool: pool, thoughts: [{ id: 'req', body: D.data.change_request }], research: { thought_ids: ['req'] }, runs: [D.cost], article: a, change_request: D.data.change_request, rules: RULES, profile: PROFILE };\nconst sys = RULES + '\\n\\n' + PROFILE + '\\n\\nYou revise an existing draft. Apply exactly the change the author asks for. When they give their own view or words, put them in the article in first person, keeping their wording as close as possible. Do not add facts beyond the source excerpts, the AUTHOR PROFILE and their request. Keep the hook, operator voice, anti-AI rules and name limits (rules 5, 10 to 13, 15). Keep [[S:id]] tags next to the statements they support and use only the ids given. ' + WRITER_OUT;\nconst user = 'AUTHOR ASKED FOR THIS CHANGE:\\n' + D.data.change_request + '\\n\\nCURRENT DRAFT:\\n' + a.title + '\\n\\n' + a.body_md + '\\n\\nSOURCES (re-opened and checked just now):\\n' + srcBlock(pool, 5000);\nreturn [{ json: { state: st, req: ask(M.opus, sys, user, { reasoning: { effort: 'medium' }, max_tokens: 16000 }) } }];"
+      }
+    },
+    {
+      "id": "eb176f29-1f7a-48fc-a05c-971a7856e0c4",
+      "name": "Reviser (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2688,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "7c60c49f-63b1-45d6-aa81-38f643295cea",
+      "name": "Check revision, ask fact-checker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const M = { fact: 'google/gemini-3.1-pro-preview' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction thoughtBlock(st) { const ids = (st.research && st.research.thought_ids) || []; const t = st.thoughts.filter(function (x) { return ids.indexOf(x.id) >= 0; }); return t.length ? t.map(function (x) { return '- ' + x.body; }).join('\\n') : '(none this time)'; }\nconst st = $('Ask reviser').first().json.state; const r = $input.first().json;\nst.runs.push(cost('reviser', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = { title: '', body_md: '' }; }\nst.draft = { title: String(d.title || '').trim(), body_md: String(d.body_md || '').trim() };\nconst ids = st.pool.map(function (p) { return p.id; });\nconst tags = tagsOf(st.draft.body_md);\nconst bad = tags.filter(function (t) { return ids.indexOf(t) < 0; });\nconst good = [...new Set(tags.filter(function (t) { return ids.indexOf(t) >= 0; }))];\nconst cited = st.pool.filter(function (p) { return good.indexOf(p.id) >= 0; });\nconst people = {}; cited.forEach(function (p) { people[p.author] = 1; });\nst.cite_problems = [];\nif (bad.length) st.cite_problems.push('Unknown source tags ' + bad.join(', ') + '. Use only the ids given.');\nif (good.length < 2 || Object.keys(people).length < 2) st.cite_problems.push('Cite at least two different people with [[S:id]] tags.');\nif (!st.draft.title || st.draft.body_md.length < 800) st.cite_problems.push('The draft is missing a title or is too short.');\nst.cited = good;\nconst sys = 'You are a strict fact-checker for a thought-leadership blog. Check the draft ONLY against the SOURCE excerpts; outside knowledge never counts as support. For every sentence with a [[S:id]] tag confirm: (a) the excerpt for that id supports the statement, (b) if a person is named in that sentence, it is that source author (a tagged sentence that names no one is fine; the name was given earlier), (c) any quoted words appear word for word in the excerpt. Also flag any specific fact, number, date, product, company or event anywhere in the draft that no excerpt supports, unless it is clearly framed as the author\\'s own opinion or prediction, or it is stated in the AUTHOR PROFILE (their own experience, allowed without a source). Also flag any mention of unannounced deals, bids, partners or ventures. Flag negative, abusive or defamatory wording. Return JSON only: {\"pass\": true|false, \"problems\": [{\"quote\": \"...\", \"issue\": \"...\", \"fix\": \"...\"}], \"notes\": [\"minor style notes\"], \"claims\": [{\"source_id\": \"...\", \"claim\": \"short summary of what the draft says this source says\", \"supported\": true|false}]}. pass=false if problems is not empty. Minor style points go in notes, not problems.';\nconst user = 'DRAFT TITLE: ' + st.draft.title + '\\n\\nDRAFT:\\n' + st.draft.body_md + '\\n\\nSOURCES:\\n' + srcBlock(cited, 6000) + '\\n\\nAUTHOR OWN THOUGHTS (allowed without a source):\\n' + thoughtBlock(st) + '\\n\\n' + (st.profile || '');\nreturn [{ json: { state: st, req: ask(M.fact, sys, user, { response_format: { type: 'json_object' } }) } }];"
+      }
+    },
+    {
+      "id": "7fabeca0-b6bc-4760-8fe2-9feaa13c91cb",
+      "name": "Fact-checker (Gemini 3.1 Pro)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3136,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ max_tokens: 20000 }, $json.req)) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "ab31f815-e32b-45c4-b9f5-e1a25ac55d47",
+      "name": "Read fact-check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst M = { opus: 'anthropic/claude-opus-5.5', fact: 'google/gemini-3.1-pro-preview', haiku: 'anthropic/claude-haiku-5.5' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction thoughtBlock(st) { const ids = (st.research && st.research.thought_ids) || []; const t = st.thoughts.filter(function (x) { return ids.indexOf(x.id) >= 0; }); return t.length ? t.map(function (x) { return '- ' + x.body; }).join('\\n') : '(none this time)'; }\nconst RULES = [\n \"You write for the author, an HR Tech and AI thought leader. House rules:\",\n \"1. Topic: AI in HR and HR technology, focused on enterprise vendors and real products that exist today.\",\n \"2. Tone: always positive, optimistic and future-looking. Never negative, sarcastic, abusive or defamatory about any person, company or product. Frame any disagreement constructively.\",\n \"3. Style: engaging, professional, short and pointed. 600 to 900 words. Short paragraphs, 2 to 4 subheadings using ##, no filler, no hype words such as game-changer or revolutionize. Invite readers to explore the cited work.\",\n \"4. No hallucination: use ONLY facts found in the SOURCE excerpts given to you. Never invent facts, numbers, dates, quotes, product names, job titles or events. If unsure, leave it out.\",\n \"5. Credit: whenever you use an idea or fact from a source, name the author in that sentence and put the tag [[S:<id>]] right after the sentence, using the exact id given. Only quote words that appear verbatim in the excerpt.\",\n \"6. the author's own thoughts and predictions are written in first person (I believe..., My bet is...) and need no tag. Use only the thoughts given to you.\",\n \"7. No images, no emojis, no hashtags in the article.\"\n].join('\\n');\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\n\nconst st = $('Check revision, ask fact-checker').first().json.state; const r = $input.first().json;\nst.runs.push(cost('fact_checker', r));\nlet fc = {}; try { fc = parseJ(answer(r)); } catch (e) { fc = { pass: false, problems: [{ issue: 'Fact-checker answer could not be read: ' + e.message }] }; }\nst.fc = fc;\nst.problems = st.cite_problems.concat((fc.problems || []).map(function (p) { return (p.quote ? '\"' + p.quote + '\": ' : '') + (p.issue || '') + (p.fix ? ' Fix: ' + p.fix : ''); }));\nst.passed = fc.pass === true && st.problems.length === 0;\nreturn [{ json: { state: st, passed: st.passed } }];"
+      }
+    },
+    {
+      "id": "8f7ff4f6-5f1a-4e1a-aecf-daa5e8bbb8ae",
+      "name": "Revision passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3584,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.passed }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "cb8bf5cb-c7bd-4f3d-842d-a69f8120671e",
+      "name": "Ask LinkedIn adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const M = { opus: 'anthropic/claude-opus-5.5' };\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nconst st = $json.state;\nconst cited = st.pool.filter(function (p) { return st.cited.indexOf(p.id) >= 0; });\nconst HASH = 'HASHTAGS: give 3 to 5 hashtags for enterprise CHROs and HR tech leaders. Mix one or two broad, well-followed tags (for example #HRTech, #FutureOfWork, #ArtificialIntelligence, #HRLeadership, #CHRO) with one to three tags specific to this topic (for example #AgenticAI, #PeopleAnalytics, #TalentAcquisition, #SkillsBasedOrganization, #EmployeeExperience, #OracleHCM, #SAPSuccessFactors, #Workday). CamelCase, no spaces or punctuation. Never your own company name, never a person name, never invented or joke tags.';\nconst sys = (st.rules || '') + '\\n\\n' + (st.profile || '') + '\\n\\nTASK: Write the LinkedIn post version of this article for the author to post themselves, for enterprise CHROs, in their operator voice (rule 10), following the anti-AI rules (rule 13). 150 to 250 words. Warm, engaging and professional, written peer to peer. Open with a scroll-stopping hook of one type from rule 12 (never a question opener), use one or two hard data points for credibility, balance visual, auditory and kinesthetic words, positive and future-looking, paragraphs of 1 to 2 lines. Name each cited person only ONCE, with their full name exactly as given in CITED SOURCES (it becomes an @mention tag), and put their tag [[S:id]] right after that sentence (it becomes a link). No facts beyond the article. No emojis. End with a question that invites discussion. Do NOT put hashtags in linkedin_text; return them separately.\\n\\n' + HASH + '\\n\\nReturn JSON only: {\"linkedin_text\": \"...\", \"hashtags\": [\"#HRTech\", \"...\"]}';\nconst user = 'ARTICLE:\\n' + st.draft.title + '\\n\\n' + st.draft.body_md + '\\n\\nCITED SOURCES:\\n' + cited.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title; }).join('\\n');\nreturn [{ json: { state: st, req: ask(M.opus, sys, user, { reasoning: { effort: 'low' }, max_tokens: 6000 }) } }];\n"
+      }
+    },
+    {
+      "id": "3b4e0aad-ba2b-4300-823d-dba9c0d9687e",
+      "name": "LinkedIn adapter (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4032,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Ask LinkedIn adapter').first().json.req) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "3eaa5696-ba70-49be-8f01-bb68d8d5a6e0",
+      "name": "Assemble revised draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4256,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nconst M = { opus: 'anthropic/claude-opus-5.5', fact: 'google/gemini-3.1-pro-preview', haiku: 'anthropic/claude-haiku-5.5' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction thoughtBlock(st) { const ids = (st.research && st.research.thought_ids) || []; const t = st.thoughts.filter(function (x) { return ids.indexOf(x.id) >= 0; }); return t.length ? t.map(function (x) { return '- ' + x.body; }).join('\\n') : '(none this time)'; }\nconst RULES = [\n \"You write for the author, an HR Tech and AI thought leader. House rules:\",\n \"1. Topic: AI in HR and HR technology, focused on enterprise vendors and real products that exist today.\",\n \"2. Tone: always positive, optimistic and future-looking. Never negative, sarcastic, abusive or defamatory about any person, company or product. Frame any disagreement constructively.\",\n \"3. Style: engaging, professional, short and pointed. 600 to 900 words. Short paragraphs, 2 to 4 subheadings using ##, no filler, no hype words such as game-changer or revolutionize. Invite readers to explore the cited work.\",\n \"4. No hallucination: use ONLY facts found in the SOURCE excerpts given to you. Never invent facts, numbers, dates, quotes, product names, job titles or events. If unsure, leave it out.\",\n \"5. Credit: whenever you use an idea or fact from a source, name the author in that sentence and put the tag [[S:<id>]] right after the sentence, using the exact id given. Only quote words that appear verbatim in the excerpt.\",\n \"6. the author's own thoughts and predictions are written in first person (I believe..., My bet is...) and need no tag. Use only the thoughts given to you.\",\n \"7. No images, no emojis, no hashtags in the article.\"\n].join('\\n');\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\n\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst st = $('Ask LinkedIn adapter').first().json.state; const r = $input.first().json; const a = st.article; const D = $('Decide').first().json;\nst.runs.push(cost('linkedin', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = {}; }\nconst ids = st.pool.map(function (p) { return p.id; });\nconst li = String(d.linkedin_text || a.linkedin_text || '').trim().replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { return ids.indexOf(id.trim()) >= 0 ? m : ''; });\nconst v = Number(a.version || 1) + 1;\nconst web = render(st.draft.body_md, st.pool) + '\\n\\n## Sources\\n' + sourcesMd(st.pool, st.cited);\nconst box = 'border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:12px 0';\nconst total = st.runs.reduce(function (x, y) { return x + Number(y.cost_usd || 0); }, 0).toFixed(4);\nconst html = wrap('<p><b>Revised draft #' + a.approval_code + ' (version ' + v + ') is ready for your approval.</b></p><p>Your change: ' + esc(st.change_request) + '</p>' +\n  '<p>Reply and keep the subject. Start with <b>APPROVE</b>, <b>CHANGES:</b> what to change, or <b>REJECT</b>.</p><p>Fact-check: passed. Source links were re-opened and checked.</p>' +\n  '<div style=\"' + box + '\"><h1 style=\"font-size:22px\">' + esc(st.draft.title) + '</h1>' + mdHtml(web) + '</div>' +\n  '<h3>LinkedIn version</h3><div style=\"' + box + ';white-space:pre-wrap\">' + esc(render(li, st.pool, 'li')) + '</div><p style=\"color:#666\">Model cost for this revision: $' + total + '</p>');\nconst claims = (st.fc && st.fc.claims) || [];\nreturn [{ json: { subject: '[Blog-Engine] Revised draft for approval #' + a.approval_code + ': ' + st.draft.title, html: html,\n  patch: { title: st.draft.title, body_md: st.draft.body_md, linkedin_text: li, version: v, status: 'awaiting_approval', updated_at: new Date().toISOString() },\n  version: { article_id: a.id, version: v, title: st.draft.title, body_md: st.draft.body_md, linkedin_text: li, reason: 'the author asked: ' + String(st.change_request).slice(0, 500) },\n  citations: st.cited.map(function (id) { const c = claims.find(function (x) { return x.source_id === id; }) || {}; return { article_id: a.id, source_item_id: id, claim: c.claim || '', verified: true, verified_at: new Date().toISOString() }; }),\n  runs: st.runs.map(function (x) { return Object.assign({ article_id: a.id }, x); }) } }];"
+      }
+    },
+    {
+      "id": "f785b094-5de5-4eec-b6a8-898f9a31f443",
+      "name": "Save revised article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4480,
+        384
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?id=eq.{{ $('Decide').first().json.article.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Assemble revised draft').first().json.patch) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "b5939869-8915-44a9-9297-bc1dcaac3456",
+      "name": "Save revision history",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4704,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_versions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Assemble revised draft').first().json.version) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "71b95537-f6c4-467a-b7ef-c0848b600d32",
+      "name": "Clear old citations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4928,
+        384
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_citations?article_id=eq.{{ $('Decide').first().json.article.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "abdb9e1f-6f21-4ee7-b2e3-b4886df01e95",
+      "name": "Save new citations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5152,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_citations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Assemble revised draft').first().json.citations) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "988bc105-c50a-42aa-82ce-f275eb2ddf4e",
+      "name": "Save revision costs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5376,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/llm_runs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Assemble revised draft').first().json.runs) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2ff93dbb-18f4-46d2-a059-fa3454580af7",
+      "name": "Pick revised email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $('Assemble revised draft').first().json;\nconst st = $('Ask LinkedIn adapter').first().json.state || {};\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nlet d = {}; try { const r = $('LinkedIn adapter (Opus 5.5)').first().json; const t = String(r.choices[0].message.content || ''); d = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { d = {}; }\nlet tags = [...new Set((Array.isArray(d.hashtags) ? d.hashtags : []).map(function (h) { return '#' + String(h || '').replace(/^#+/, '').replace(/[^A-Za-z0-9_]/g, ''); }).filter(function (h) { return h.length > 2 && !/yourcompany/i.test(h); }))].slice(0, 5);\n['#HRTech', '#FutureOfWork', '#CHRO'].forEach(function (h) { if (tags.length < 3 && tags.indexOf(h) < 0) tags.push(h); });\nconst SRC = (function () { try { return JSON.parse($('Get handles').first().json.data || '[]'); } catch (e) { return []; } })();\nconst pn = function (n) { return String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(); };\nconst handleOf = function (a) { const k = pn(a).toLowerCase(); return SRC.find(function (x) { return pn(x.name).toLowerCase() === k && x.linkedin_handle; }) || null; };\nconst cited = (st.pool || []).filter(function (p) { return (st.cited || []).indexOf(p.id) >= 0; });\nlet html = j.html; const men = [], miss = [], done = {};\nconst open = '<h3>LinkedIn version</h3><div style=\"border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:12px 0;white-space:pre-wrap\">';\nlet a = html.indexOf(open), b = a >= 0 ? html.indexOf('</div>', a + open.length) : -1;\nlet liBox = a >= 0 && b > a ? html.slice(a + open.length, b) : '';\nliBox = liBox.replace(/(\\n\\s*(#[A-Za-z][A-Za-z0-9_]*\\s*)+)+\\s*$/, '').trim();\ncited.forEach(function (p) {\n  const s = handleOf(p.author);\n  if (!s) { if (p.kind !== 'reference' && miss.indexOf(pn(p.author)) < 0) miss.push(pn(p.author)); return; }\n  if (done[s.linkedin_handle]) return; done[s.linkedin_handle] = 1;\n  const name = pn(s.name), url = s.linkedin_url || ('https://www.linkedin.com/in/' + s.linkedin_handle);\n  const k = liBox.indexOf(esc(name)); if (k >= 0) liBox = liBox.slice(0, k) + '@' + liBox.slice(k);\n  men.push({ name: name, handle: s.linkedin_handle, url: url });\n  const li = html.indexOf('<li>' + esc(p.author) + ', '); if (li >= 0) { const e = html.indexOf('</li>', li); if (e > 0) html = html.slice(0, e) + ' · <a href=\"' + esc(url) + '\">' + esc(name) + ' on LinkedIn</a>' + html.slice(e); }\n});\nliBox = liBox + '\\n\\n' + esc(tags.join(' '));\na = html.indexOf(open); b = a >= 0 ? html.indexOf('</div>', a + open.length) : -1;\nif (a >= 0 && b > a) {\n  const extra = '<p style=\"color:#555\">People tagged on LinkedIn: ' + (men.length ? men.map(function (m) { return '<a href=\"' + esc(m.url) + '\">@' + esc(m.name) + '</a>'; }).join(', ') : 'none') + '</p>' +\n    (miss.length ? '<p style=\"color:#b06000\">No LinkedIn handle on file for: ' + esc(miss.join(', ')) + '. Send me their handle to have them tagged.</p>' : '');\n  html = html.slice(0, a) + '<p style=\"color:#555\">Hashtags (website and LinkedIn): ' + esc(tags.join(' ')) + '</p>' + open + liBox + '</div>' + extra + html.slice(b + 6);\n}\nreturn [{ json: { subject: j.subject, html: html, hashtags: tags, mentions: men } }];\n"
+      }
+    },
+    {
+      "id": "71144dbd-d23f-4f6d-8136-7ccdafa4338a",
+      "name": "Write revision blocked reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        576
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst st = $json.state; const D = $('Decide').first().json;\nreturn [{ json: { subject: reSubj(D.mail), html: wrap('<p>I could not apply that change safely to #' + esc(st.article.approval_code) + ', because the fact-checker found problems in the revised text:</p><ul>' + st.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul><p>The previous version is unchanged and still waiting for your approval. You can reply with CHANGES: and a different instruction.</p>') } }];"
+      }
+    },
+    {
+      "id": "a911bd7a-9a2d-4ca2-8cca-11da4acfce25",
+      "name": "Start urgent article",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5376,
+        768
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 03 Article cycle (every other week)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "mode": "urgent",
+            "topic": "={{ $('Decide').first().json.data.topic }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e8378066-73bd-4724-b9db-abc8b25ca7e0",
+      "name": "Write urgent reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        768
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst D = $('Decide').first().json;\nreturn [{ json: { subject: reSubj(D.mail), html: wrap('<p>' + esc(D.note) + '</p>') } }];"
+      }
+    },
+    {
+      "id": "62d0cd0c-231b-4ba2-87fc-85d2f3a25a5d",
+      "name": "Write plain reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        960
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reSubj(n) { return '[Blog-Engine] Re: ' + String(n.subject || '').replace(/^\\s*((re|fw|fwd)\\s*:\\s*)+/i, '').replace(/\\[Blog-Engine\\]\\s*/i, '').trim(); }\nfunction wrap(inner) { return '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' + inner + '</div>'; }\n\nconst D = $('Decide').first().json;\nreturn [{ json: { subject: reSubj(D.mail), html: wrap('<p>' + esc(D.note) + '</p><p style=\"color:#666\">Commands: reply to a draft with APPROVE, CHANGES: what to change, or REJECT. Send thoughts or links any time. Start with URGENT and a topic for a new article now. REMOVE takes an article down.</p>') } }];"
+      }
+    },
+    {
+      "id": "9a1ddd54-bb5a-4d9b-824d-cbfad4edc62b",
+      "name": "Make images",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        900
+      ],
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 05 Images (options, changes, finals)"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mode",
+              "id": "mode",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "article_id",
+              "id": "article_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "pick",
+              "id": "pick",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "notes",
+              "id": "notes",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_id": "={{ $('Decide').first().json.article.id }}",
+            "mode": "={{ $('Decide').first().json.img.mode }}",
+            "notes": "={{ $('Decide').first().json.img.notes }}",
+            "pick": "={{ $('Decide').first().json.img.pick }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "86854b9f-94b6-4817-9b5e-17f0c58d462c",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5600,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Decide').first().json.status }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "approved"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2c74183-bc2b-4e77-bb4b-f635d0df201d",
+      "name": "Start images",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5824,
+        0
+      ],
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 05 Images (options, changes, finals)"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "mode",
+              "id": "mode",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "article_id",
+              "id": "article_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "pick",
+              "id": "pick",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "notes",
+              "id": "notes",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_id": "={{ $('Decide').first().json.article.id }}",
+            "mode": "start",
+            "notes": "",
+            "pick": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "276e8ac7-af18-4597-99da-5d70bcb1083a",
+      "name": "Get handles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3920,
+        560
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/sources?select=name,linkedin_handle,linkedin_url,linkedin_urn&active=eq.true"
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "09d7433a-02d7-4f7c-80b1-cc31ee3276cf",
+      "name": "Save hashtags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5824,
+        560
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ hashtags: $json.hashtags, mentions: $json.mentions }) }}",
+        "method": "PATCH",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?id=eq.{{ $('Decide').first().json.article.id }}"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "b2d5536e-ab30-4ad5-a91f-6995773bf7dc",
+      "name": "Publish article",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        1060
+      ],
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 06 Publish (Wix + LinkedIn)"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "article_id",
+              "id": "article_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dry_run",
+              "id": "dry_run",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "article_id": "={{ $('Decide').first().json.article.id }}",
+            "dry_run": "no"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mail from inbox router": {
+      "main": [
+        [
+          {
+            "node": "Normalize and check sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and check sender": {
+      "main": [
+        [
+          {
+            "node": "Find the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test call (keep disabled)": {
+      "main": [
+        [
+          {
+            "node": "Normalize and check sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the draft": {
+      "main": [
+        [
+          {
+            "node": "Ask classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask classifier": {
+      "main": [
+        [
+          {
+            "node": "Classifier (Haiku 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier (Haiku 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Log command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log command": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Save thoughts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set draft status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get cited sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start urgent article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Make images",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publish article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write plain reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save thoughts": {
+      "main": [
+        [
+          {
+            "node": "Save references",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save references": {
+      "main": [
+        [
+          {
+            "node": "Write saved reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write saved reply": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set draft status": {
+      "main": [
+        [
+          {
+            "node": "Write status reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write status reply": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get cited sources": {
+      "main": [
+        [
+          {
+            "node": "List cited pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List cited pages": {
+      "main": [
+        [
+          {
+            "node": "Open cited pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open cited pages": {
+      "main": [
+        [
+          {
+            "node": "Ask reviser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask reviser": {
+      "main": [
+        [
+          {
+            "node": "Reviser (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reviser (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Check revision, ask fact-checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check revision, ask fact-checker": {
+      "main": [
+        [
+          {
+            "node": "Fact-checker (Gemini 3.1 Pro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fact-checker (Gemini 3.1 Pro)": {
+      "main": [
+        [
+          {
+            "node": "Read fact-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fact-check": {
+      "main": [
+        [
+          {
+            "node": "Revision passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revision passed?": {
+      "main": [
+        [
+          {
+            "node": "Ask LinkedIn adapter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write revision blocked reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn adapter (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Assemble revised draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble revised draft": {
+      "main": [
+        [
+          {
+            "node": "Save revised article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save revised article": {
+      "main": [
+        [
+          {
+            "node": "Save revision history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save revision history": {
+      "main": [
+        [
+          {
+            "node": "Clear old citations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear old citations": {
+      "main": [
+        [
+          {
+            "node": "Save new citations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save new citations": {
+      "main": [
+        [
+          {
+            "node": "Save revision costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save revision costs": {
+      "main": [
+        [
+          {
+            "node": "Pick revised email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick revised email": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save hashtags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write revision blocked reply": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start urgent article": {
+      "main": [
+        [
+          {
+            "node": "Write urgent reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write urgent reply": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write plain reply": {
+      "main": [
+        [
+          {
+            "node": "Email reply to author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Start images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask LinkedIn adapter": {
+      "main": [
+        [
+          {
+            "node": "Get handles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get handles": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn adapter (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish article": {
+      "main": [
+        [
+          {
+            "node": "Write plain reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "executionTimeout": 1800,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

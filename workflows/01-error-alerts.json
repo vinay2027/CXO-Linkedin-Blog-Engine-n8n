@@ -1,0 +1,88 @@
+{
+  "name": "Blog-Engine · 01 Error alerts",
+  "nodes": [
+    {
+      "name": "When a Blog-Engine flow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "9935c47c-cf93-4b21-8b6e-6ef7e0efd680"
+    },
+    {
+      "name": "Write the alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $input.first().json || {};\nconst wf = d.workflow || {}, ex = d.execution || {}, tr = d.trigger || {};\nconst err = ex.error || tr.error || {};\nconst esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst when = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });\nconst step = ex.lastNodeExecuted || (err.node && err.node.name) || 'unknown step';\nconst link = ex.url || '';\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px\"><p><b>' + esc(wf.name || 'A Blog-Engine flow') + '</b> failed at ' + esc(when) + '.</p><p><b>Step:</b> ' + esc(step) + '<br><b>What n8n said:</b> ' + esc(err.message || err.description || 'no message').slice(0, 600) + '</p>' + (link ? '<p><a href=\"' + esc(link) + '\">Open it in n8n</a></p>' : '') + '<p>Nothing was published. Open the failed execution in n8n to see the details.</p></div>';\nreturn [{ json: { subject: '[Blog-Engine] ALERT: ' + (wf.name || 'a flow') + ' failed', html } }];\n"
+      },
+      "id": "c7629895-7c46-4615-938e-039f7bf2fc62"
+    },
+    {
+      "name": "Email the alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        448,
+        0
+      ],
+      "webhookId": "f9fed1dc-5e57-4bd2-a435-f00a2efac350",
+      "parameters": {
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "70ed8590-b6c8-4922-a802-7e0981f5750d"
+    }
+  ],
+  "connections": {
+    "When a Blog-Engine flow fails": {
+      "main": [
+        [
+          {
+            "node": "Write the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the alert": {
+      "main": [
+        [
+          {
+            "node": "Email the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

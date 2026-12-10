@@ -1,0 +1,11 @@
+// Workflow: Blog-Engine · 04 Email intake and commands
+// Node: Ask LinkedIn adapter
+
+const M = { opus: 'anthropic/claude-opus-5.5' };
+function ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }
+const st = $json.state;
+const cited = st.pool.filter(function (p) { return st.cited.indexOf(p.id) >= 0; });
+const HASH = 'HASHTAGS: give 3 to 5 hashtags for enterprise CHROs and HR tech leaders. Mix one or two broad, well-followed tags (for example #HRTech, #FutureOfWork, #ArtificialIntelligence, #HRLeadership, #CHRO) with one to three tags specific to this topic (for example #AgenticAI, #PeopleAnalytics, #TalentAcquisition, #SkillsBasedOrganization, #EmployeeExperience, #OracleHCM, #SAPSuccessFactors, #Workday). CamelCase, no spaces or punctuation. Never your own company name, never a person name, never invented or joke tags.';
+const sys = (st.rules || '') + '\n\n' + (st.profile || '') + '\n\nTASK: Write the LinkedIn post version of this article for the author to post themselves, for enterprise CHROs, in their operator voice (rule 10), following the anti-AI rules (rule 13). 150 to 250 words. Warm, engaging and professional, written peer to peer. Open with a scroll-stopping hook of one type from rule 12 (never a question opener), use one or two hard data points for credibility, balance visual, auditory and kinesthetic words, positive and future-looking, paragraphs of 1 to 2 lines. Name each cited person only ONCE, with their full name exactly as given in CITED SOURCES (it becomes an @mention tag), and put their tag [[S:id]] right after that sentence (it becomes a link). No facts beyond the article. No emojis. End with a question that invites discussion. Do NOT put hashtags in linkedin_text; return them separately.\n\n' + HASH + '\n\nReturn JSON only: {"linkedin_text": "...", "hashtags": ["#HRTech", "..."]}';
+const user = 'ARTICLE:\n' + st.draft.title + '\n\n' + st.draft.body_md + '\n\nCITED SOURCES:\n' + cited.map(function (p) { return '[[S:' + p.id + ']] ' + p.author + ' | ' + p.title; }).join('\n');
+return [{ json: { state: st, req: ask(M.opus, sys, user, { reasoning: { effort: 'low' }, max_tokens: 6000 }) } }];

@@ -1,0 +1,249 @@
+{
+  "name": "Blog-Engine · 09 Voice line: call recap email",
+  "nodes": [
+    {
+      "name": "Call ended (ElevenLabs)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "62dd3b43-0b84-4811-8769-17ed04e188c9",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-hq-call-end",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a3f74e7f-5cab-4390-9ed4-3adb1392b6a4"
+    },
+    {
+      "name": "Read call id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The shared key is checked by the webhook's Header Auth credential.\nconst b = $input.first().json.body || {};\nconst d = b.data || {};\nconst conv = String(d.conversation_id || '').replace(/[^A-Za-z0-9_-]/g, '');\nif (b.type !== 'post_call_transcription' || !conv) return [];\nd.conv = conv;\nreturn [{ json: d }];\n"
+      },
+      "id": "5887888f-d872-434e-8263-031bf9bdc876"
+    },
+    {
+      "name": "Check caller and read transcript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// EDIT ME: same allowed numbers as the phone gateway (last 10 digits). Other callers get no recap.\nconst ALLOWED = ['5551234567'];\nconst c = $input.first().json || {};\nconst md = c.metadata || {};\nconst pc = md.phone_call || {};\nconst caller = String(pc.external_number || '').replace(/\\D/g, '').slice(-10);\nif (!caller || ALLOWED.indexOf(caller) < 0) return [];\nconst lines = (c.transcript || []).filter(t => t && t.message).map(t => (t.role === 'agent' ? 'Agent: ' : 'Caller: ') + t.message);\nconst started = md.start_time_unix_secs ? new Date(md.start_time_unix_secs * 1000) : new Date();\nreturn [{ json: {\n  conv: c.conversation_id || $('Read call id').first().json.conv,\n  transcript: lines.join('\\n').slice(0, 60000),\n  summary: (c.analysis && c.analysis.transcript_summary) || '',\n  minutes: Math.round((md.call_duration_secs || 0) / 6) / 10,\n  when: started.toLocaleString('en-CA', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' })\n} }];\n"
+      },
+      "id": "e2581de2-d33f-49b8-adeb-d05460c73b4f"
+    },
+    {
+      "name": "Get actions from call log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Voice-HQ call log"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversation_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.conv }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "52c0c19d-cabc-4f72-a453-a17bf1f60669"
+    },
+    {
+      "name": "Build recap request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const call = $('Check caller and read transcript').first().json;\nconst acts = $input.all().map(i => i.json).filter(r => r && r.project);\nconst actText = acts.map(a => '- [' + a.project + '] ' + a.action + ': ' + (a.text || '') + ' => ' + (a.result || '').slice(0, 200)).join('\\n') || '(no tool actions)';\nconst sys = 'You write call recaps for the owner of this phone line. The call was about the \"blog\" project (an AI-assisted thought-leadership blog). Use only what is in the transcript and the action log; never invent. Return JSON only: {\"blog\": null or {\"summary\": \"3-6 short sentences\", \"saved\": [\"things saved\"], \"requests\": [\"requests made\"], \"follow_ups\": [\"what the owner still needs to do, e.g. reply by email to approve\"]}}. Use null if the blog was not discussed. Remind in follow_ups that approvals, changes and removals are confirmed by email only.';\nconst user = 'ACTION LOG (what the tools actually did):\\n' + actText + '\\n\\nTRANSCRIPT:\\n' + call.transcript;\nreturn [{ json: { acts, req: { model: 'google/gemini-3.8-flash', max_tokens: 8000, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] } } }];\n"
+      },
+      "id": "f7623b57-82b2-49bb-9163-eef88369cad1"
+    },
+    {
+      "name": "Write recap (Gemini Flash)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "1d2a9934-1657-430a-9855-2e94dc99bf50"
+    },
+    {
+      "name": "One recap per project",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const call = $('Check caller and read transcript').first().json;\nconst acts = $('Build recap request').first().json.acts || [];\nlet j = null;\ntry { const t = $input.first().json.choices[0].message.content; j = JSON.parse(String(t).replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (e) { j = null; }\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst list = (title, arr) => (arr && arr.length) ? '<p><b>' + title + '</b></p><ul>' + arr.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';\n// One email per project. Add a project here (and in the gateway) to reuse the line for other work.\nconst TAGS = { blog: '[Blog-Engine]' };\nconst NAMES = { blog: 'Blog' };\nconst out = [];\nfor (const p of Object.keys(TAGS)) {\n  const mine = acts.filter(a => a.project === p);\n  let s = j ? j[p] : null;\n  if (!s && !mine.length) continue;\n  if (!s) s = { summary: 'Recap text could not be written; here is what the tools did.', saved: [], requests: [], follow_ups: ['Approvals, changes and removals are confirmed by email only.'] };\n  const log = mine.length ? '<p><b>What the line actually did</b></p><ul>' + mine.map(a => '<li>' + esc(a.action) + ': ' + esc(a.text) + ' <i>(' + esc(String(a.result || '').slice(0, 160)) + ')</i></li>').join('') + '</ul>' : '';\n  const html = '<p>Call on ' + esc(call.when) + ', about ' + call.minutes + ' min. Project: <b>' + NAMES[p] + '</b>.</p><p>' + esc(s.summary) + '</p>' + list('Saved', s.saved) + list('Requests', s.requests) + list('Your next steps', s.follow_ups) + log + '<p style=\"color:#666\">Nothing was approved, published or removed by phone. Approvals stay email only.</p>';\n  out.push({ json: { subject: TAGS[p] + ' Call recap ' + call.when, html } });\n}\nreturn out;\n"
+      },
+      "id": "15a7e90d-f16b-49da-9372-173ef8fe1b70"
+    },
+    {
+      "name": "Email recap",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1568,
+        0
+      ],
+      "webhookId": "2f9f6e27-874e-4cf3-a783-2d025f80794c",
+      "parameters": {
+        "fromEmail": "Voice HQ <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "707e5ad4-bb28-4806-903b-e2a33d3d2a71"
+    }
+  ],
+  "connections": {
+    "Call ended (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Read call id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read call id": {
+      "main": [
+        [
+          {
+            "node": "Check caller and read transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check caller and read transcript": {
+      "main": [
+        [
+          {
+            "node": "Get actions from call log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get actions from call log": {
+      "main": [
+        [
+          {
+            "node": "Build recap request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build recap request": {
+      "main": [
+        [
+          {
+            "node": "Write recap (Gemini Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write recap (Gemini Flash)": {
+      "main": [
+        [
+          {
+            "node": "One recap per project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One recap per project": {
+      "main": [
+        [
+          {
+            "node": "Email recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "executionTimeout": 300
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

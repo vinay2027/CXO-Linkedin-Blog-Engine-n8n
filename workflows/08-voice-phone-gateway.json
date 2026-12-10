@@ -1,0 +1,521 @@
+{
+  "name": "Blog-Engine · 08 Voice line: phone gateway",
+  "nodes": [
+    {
+      "name": "Agent tool call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        384
+      ],
+      "webhookId": "33117126-fa3a-4143-9af5-72251f782a4d",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-hq-tool",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f95c5978-0848-4ad5-8393-aeeab147a965"
+    },
+    {
+      "name": "Check caller and plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Voice-HQ: one phone line, one or more projects. The shared key is checked by the webhook's Header Auth credential.\n// EDIT ME: the phone numbers allowed to use the line (last 10 digits).\nconst ALLOWED = ['5551234567'];\nconst PROJECTS = { blog: ['whats_new','read_draft','save_thought','save_reference','request_urgent','request_change','request_removal'] };\nconst b = $input.first().json.body || {};\nconst caller = String(b.caller_id || '').replace(/\\D/g, '').slice(-10);\nconst project = String(b.project || 'blog').toLowerCase().trim();\nconst action = String(b.action || '').toLowerCase().trim();\nconst code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');\nconst text = String(b.text || '').trim().slice(0, 4000);\nconst out = { conv: String(b.conversation_id || ''), caller, project, action, code, text, route: 'bad', err: '', path: '', body: '' };\nif (!caller || ALLOWED.indexOf(caller) < 0) { out.route = 'denied'; return [{ json: out }]; }\nif (!PROJECTS[project]) { out.err = 'Unknown project. Allowed: ' + Object.keys(PROJECTS).join(', '); return [{ json: out }]; }\nif (PROJECTS[project].indexOf(action) < 0) { out.err = 'Unknown action for ' + project + '. Allowed: ' + PROJECTS[project].join(', '); return [{ json: out }]; }\nconst needCode = ['read_draft','request_change','request_removal'];\nif (needCode.indexOf(action) >= 0 && code.length !== 6) { out.err = 'I need the 6-letter draft code. Ask the caller, or use whats_new to list drafts.'; return [{ json: out }]; }\nconst needText = ['save_thought','save_reference','request_urgent','request_change'];\nif (needText.indexOf(action) >= 0 && !text) { out.err = 'Nothing to save yet. Ask what to save.'; return [{ json: out }]; }\nif (action === 'whats_new') { out.route = 'blog_read'; out.path = 'articles?select=approval_code,title,status,version,created_at&order=created_at.desc&limit=5'; }\nelse if (action === 'read_draft') { out.route = 'blog_read'; out.path = 'articles?select=approval_code,title,status,version,body_md&approval_code=eq.' + code + '&limit=1'; }\nelse if (action === 'save_thought') { out.route = 'blog_write'; out.path = 'thoughts'; out.body = JSON.stringify({ body: text, channel: 'voice' }); }\nelse if (action === 'save_reference') { const m = text.match(/https?:\\/\\/\\S+/); out.route = 'blog_write'; out.path = 'references_inbox'; out.body = JSON.stringify({ url: m ? m[0] : null, note: text, channel: 'voice' }); }\nelse {\n  const intent = action === 'request_urgent' ? 'urgent' : (action === 'request_change' ? 'changes' : 'remove');\n  out.route = action === 'request_urgent' ? 'blog_urgent' : 'blog_write'; out.path = 'commands_log';\n  out.body = JSON.stringify({ channel: 'voice', sender: 'Voice-HQ phone', subject: code ? ('#' + code) : null, raw_text: text, intent, result: action === 'request_urgent' ? 'voice: urgent draft started' : 'voice request: confirm by email' });\n}\nreturn [{ json: out }];\n"
+      },
+      "id": "e5847f45-87e5-4fb5-931d-760429f4cb7e"
+    },
+    {
+      "name": "Route by action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        336
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "blog_read",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "blog_read"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "blog_write",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "blog_write"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "blog_urgent",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "blog_urgent"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "No lookup needed"
+        }
+      },
+      "id": "2f2b51ee-ef50-46c1-a060-5b62314fa7c3"
+    },
+    {
+      "name": "Blog: read Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://YOUR_PROJECT_REF.supabase.co/rest/v1/\" + $json.path }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "b639fbd8-d85d-4487-b1c4-3fe06da9d0cc"
+    },
+    {
+      "name": "Blog: save to Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://YOUR_PROJECT_REF.supabase.co/rest/v1/\" + $json.path }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "onError": "continueRegularOutput",
+      "id": "af3528af-e4c4-4149-8516-4c1f6373fcfb"
+    },
+    {
+      "name": "Blog: log urgent request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        672,
+        384
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/commands_log",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "onError": "continueRegularOutput",
+      "id": "cba0d0ba-1031-4120-a887-7cd2f4b2363e"
+    },
+    {
+      "name": "Blog: start urgent draft",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        896,
+        384
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 03 Article cycle (every other week)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "mode": "urgent",
+            "topic": "={{ $('Check caller and plan').first().json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ]
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "5f76eb0d-a841-4215-ae1d-877ef172aa49"
+    },
+    {
+      "name": "Write the answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p = $('Check caller and plan').first().json;\nconst items = $input.all().map(i => i.json);\nconst first = items[0] || {};\nlet r = '';\nif (p.route === 'denied') r = 'not allowed';\nelse if (p.route === 'bad') r = p.err;\nelse if (first.error) r = 'That did not work (' + String(first.error.message || first.error).slice(0, 120) + '). Say it is noted for the recap.';\nelse {\n  let rows = [];\n  if (p.route === 'blog_read') { try { rows = JSON.parse(first.data || '[]'); } catch (e) { rows = []; } }\n  if (p.action === 'whats_new') r = rows.length ? 'Latest blog drafts (newest first): ' + rows.map(x => '#' + x.approval_code + ' \"' + (x.title || 'untitled') + '\", ' + x.status + ', version ' + x.version + ', ' + String(x.created_at).slice(0, 10)).join('; ') + '.' : 'No blog drafts yet.';\n  else if (p.action === 'read_draft') { const a = rows[0]; r = a ? ('Draft #' + a.approval_code + ' \"' + (a.title || 'untitled') + '\" (' + a.status + ', v' + a.version + '). Text: ' + String(a.body_md || '').replace(/\\[\\[S:[^\\]]*\\]\\]/g, '').slice(0, 6000)) : 'No draft with code ' + p.code + '.'; }\n  else if (p.action === 'save_thought') r = 'Saved as a blog thought. It will be used in coming articles for 4 months.';\n  else if (p.action === 'save_reference') r = 'Saved to the blog reference inbox for the next article.';\n  else if (p.action === 'request_urgent') r = 'Urgent article started. The draft will arrive by email in about 10 to 20 minutes for approval.';\n  else if (p.action === 'request_change') r = 'Change request for #' + p.code + ' noted. It is in the recap email; reply CHANGES to the draft email to run it.';\n  else if (p.action === 'request_removal') r = 'Removal request for #' + p.code + ' noted. Nothing is removed by phone; the recap email says how to confirm by email.';\n}\nreturn [{ json: { reply: r, conv: p.conv, project: p.project || '', action: p.action || '', text: (p.code ? '#' + p.code + ' ' : '') + p.text, route: p.route } }];\n"
+      },
+      "id": "8f6bde7e-d03e-44da-a588-f3bc2d8b27a0"
+    },
+    {
+      "name": "Log to call log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        384
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Voice-HQ call log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversation_id": "={{ $json.conv }}",
+            "project": "={{ $json.project }}",
+            "action": "={{ $json.route === \"denied\" ? \"denied\" : $json.action }}",
+            "text": "={{ $json.text }}",
+            "result": "={{ $json.reply.slice(0, 500) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "b162c40d-c790-4828-afe4-c8054e2dc626"
+    },
+    {
+      "name": "Answer the agent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1568,
+        384
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ result: $('Write the answer').first().json.reply }) }}",
+        "options": {}
+      },
+      "id": "fa8a1c51-5359-45d9-94ab-e39f8f81ae71"
+    }
+  ],
+  "connections": {
+    "Agent tool call": {
+      "main": [
+        [
+          {
+            "node": "Check caller and plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check caller and plan": {
+      "main": [
+        [
+          {
+            "node": "Route by action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blog: read Supabase": {
+      "main": [
+        [
+          {
+            "node": "Write the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blog: save to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Write the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blog: log urgent request": {
+      "main": [
+        [
+          {
+            "node": "Blog: start urgent draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blog: start urgent draft": {
+      "main": [
+        [
+          {
+            "node": "Write the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the answer": {
+      "main": [
+        [
+          {
+            "node": "Log to call log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to call log": {
+      "main": [
+        [
+          {
+            "node": "Answer the agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by action": {
+      "main": [
+        [
+          {
+            "node": "Blog: read Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Blog: save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Blog: log urgent request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "executionTimeout": 60,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "name": "Blog-Engine · 02 Harvester (daily RSS)",
+  "nodes": [
+    {
+      "name": "Every day 5 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 5,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "3d8b4eb0-31b9-40af-af10-f2dc4146173e"
+    },
+    {
+      "name": "Get sources with a feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/sources?active=eq.true&rss_url=not.is.null&select=id,name,rss_url",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "ce5fccbb-d90e-4d45-83d2-5324ec055ba7"
+    },
+    {
+      "name": "Read each feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.rss_url }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "id": "6004e3b9-e94f-47a8-9c03-46d316465a09"
+    },
+    {
+      "name": "Keep last 30 days",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keeps posts from the last 30 days and tags each with the person who wrote it.\nconst feeds = $('Get sources with a feed').all().map(i => i.json);\nconst host = u => { try { return new URL(u).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } };\nconst byHost = new Map(feeds.map(f => [host(f.rss_url), f]));\nconst cutoff = Date.now() - 30 * 86400000;\nconst clean = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nconst squash = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');\nconst rows = new Map();\nfor (const it of $input.all()) {\n  const j = it.json || {};\n  if (!j.link || !j.title) continue;\n  const feed = byHost.get(host(j.link)) || {};\n  const when = Date.parse(j.isoDate || j.pubDate || '');\n  if (!when || when < cutoff) continue;\n  const owner = String(feed.name || '').replace(/ \\(Substack\\)$/, '');\n  let author = clean(j.creator || j['dc:creator'] || j.author);\n  // Feeds sometimes give a user name (janedoe) instead of the real name.\n  if (!author || (owner && squash(author) === squash(owner))) author = owner || author;\n  if (!author) continue;\n  rows.set(j.link.split('?')[0], { url: j.link.split('?')[0], title: clean(j.title).slice(0, 400), author_name: author, source_id: feed.id || null, published_at: new Date(when).toISOString(), summary: clean(j.contentSnippet || j.content || j.summary).slice(0, 1500), found_via: 'rss' });\n}\nreturn [{ json: { rows: [...rows.values()], count: rows.size } }];\n"
+      },
+      "id": "97408b43-81ec-40a5-9216-b612b745acd1"
+    },
+    {
+      "name": "Save new posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/source_items?on_conflict=url",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "9cc1daa5-b62a-4f23-b421-88a0ca0a073b"
+    }
+  ],
+  "connections": {
+    "Every day 5 AM": {
+      "main": [
+        [
+          {
+            "node": "Get sources with a feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sources with a feed": {
+      "main": [
+        [
+          {
+            "node": "Read each feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read each feed": {
+      "main": [
+        [
+          {
+            "node": "Keep last 30 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep last 30 days": {
+      "main": [
+        [
+          {
+            "node": "Save new posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

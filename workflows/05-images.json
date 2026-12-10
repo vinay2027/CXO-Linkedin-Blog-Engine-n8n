@@ -1,0 +1,738 @@
+{
+  "name": "Blog-Engine · 05 Images (options, changes, finals)",
+  "nodes": [
+    {
+      "name": "Called by Blog-Engine",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -120,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "mode"
+            },
+            {
+              "name": "article_id"
+            },
+            {
+              "name": "pick"
+            },
+            {
+              "name": "notes"
+            }
+          ]
+        }
+      },
+      "id": "a4a6edcb-0183-4ce0-9fff-344d7c60acdb"
+    },
+    {
+      "name": "Test call (keep disabled)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        480
+      ],
+      "webhookId": "5041702b-4d82-4620-bd66-2d56e9b42b57",
+      "disabled": true,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blog-engine-images-test",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "7200a2b6-c005-4371-a24e-8a2bd2e70a23"
+    },
+    {
+      "name": "Inputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        110,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json || {};\nconst s = (j.headers && j.body && typeof j.body === 'object') ? j.body : j;\nif (!s.article_id) throw new Error('Images: no article_id given');\nreturn [{ json: { mode: String(s.mode || 'start'), article_id: String(s.article_id), pick: s.pick == null ? '' : String(s.pick), notes: String(s.notes || '') } }];\n"
+      },
+      "id": "24d36210-9e3f-48e4-9ec7-d19379053a34"
+    },
+    {
+      "name": "Get article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?select=id,approval_code,title,body_md,linkedin_text,image_round,status&id=eq.{{ $json.article_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "a64c60c7-3ded-416a-8c4b-6aba901457e6"
+    },
+    {
+      "name": "Get earlier images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/images?select=*&origin=eq.ai_generated&order=round.desc,option_no.asc&article_id=eq.{{ $('Inputs').first().json.article_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "ab5646a0-f6a4-4529-b7f0-d45963a201fa"
+    },
+    {
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const M = { art: 'anthropic/claude-opus-5.5', img: 'google/gemini-nano-banana-3' };\nconst inp = $('Inputs').first().json;\nconst arts = JSON.parse($('Get article').first().json.data || '[]');\nconst a = arts[0] || null;\nconst imgs = JSON.parse($input.first().json.data || '[]');\nconst SAFE = 'Image rules: CEO-level, visionary, premium editorial image for enterprise CHROs and the C-suite. Bold, confident, optimistic and future-facing, with a cinematic sense of scale and a clear focal point. TEXT: the image carries exactly one short headline, the HOOK given in the prompt in double quotes, copied word for word and spelled exactly, set once in clean modern sans-serif typography, large and legible, in clear negative space and fully inside the frame. SAFE ZONE: Websites and feeds crop this image to other shapes (square, 4:3, wide), so keep the headline and the main subject inside the central area, about the middle 50% of the width and the middle 70% of the height, and set the headline on 2 or 3 short centered lines, never one long line running edge to edge. The outer edges hold only background that can be cropped away without losing anything. No other text, letters, numbers, captions, UI, charts with labels or watermarks. No logos, brand marks or product screens of real companies. No real or recognizable people and no celebrity likeness; any people are anonymous, stylized, seen from behind or as silhouettes. Nothing negative, dystopian, scary or robots replacing humans.';\nfunction fail(msg) { return [{ json: { kind: 'error', message: msg, article: a, code: a ? a.approval_code : '', title: a ? a.title : '' } }]; }\nif (!a) return fail('I could not find the article for this image request.');\nconst mode = String(inp.mode || 'start').toLowerCase();\nconst pick = parseInt(inp.pick, 10) || 0;\nconst notes = String(inp.notes || '').trim().slice(0, 2000);\nconst drafts = imgs.filter(function (i) { return i.stage === 'draft'; });\nconst lastRound = drafts.reduce(function (m, i) { return Math.max(m, i.round || 0); }, 0);\nconst latest = drafts.filter(function (i) { return i.round === lastRound; });\nif (mode === 'start' && drafts.length) return fail('Image options for this article were already sent (latest is round ' + lastRound + '), so I did not make a new set. Reply to that image email with FINAL 1, 2 or 3 to finish one, or IMAGE: your idea for 3 fresh options.');\nconst round = (a.image_round || 0) + 1;\nconst base = { article: a, code: a.approval_code, title: a.title, round: round, model: M.img, safe: SAFE, notes: notes, pick: pick, mode: mode };\nlet picked = null;\nif (pick) { picked = latest.filter(function (i) { return i.option_no === pick; })[0] || null; if (!picked) return fail('I could not find option ' + pick + ' in the latest image round' + (lastRound ? ' (round ' + lastRound + ')' : '') + '. Reply to the latest image email and pick 1, 2 or 3.'); }\nif (mode === 'final') {\n  if (!picked) return fail('To make the final images, reply with FINAL and the option number, for example: FINAL 2');\n  const ref = [{ type: 'image_url', image_url: { url: picked.public_url } }];\n  const keep = 'Recreate image 1 as a crisp, detailed, high-resolution final. Keep the same concept, composition, style, colors and mood, and keep its headline text exactly as written in image 1, spelled correctly and fully inside the frame. ' + (notes ? 'Also apply these final touches: ' + notes + '. ' : '');\n  const jobs = [\n    { variant: 'wix', ar: '16:9', note: 'Frame it as a wide 16:9 website blog cover. Zoom out if needed so the headline and main subject sit fully inside the central safe zone (middle 50% of the width, middle 70% of the height) with generous background on all sides, because the blog page crops the edges; extend the background naturally to fill the frame.' },\n    { variant: 'linkedin', ar: '4:5', note: 'Reframe it as a 4:5 portrait image for a LinkedIn feed post, extending the scene naturally top and bottom; keep the main subject and headline fully visible and away from the edges.' }\n  ].map(function (j) {\n    const prompt = keep + j.note + '\\n\\n' + SAFE;\n    return { body: { model: M.img, prompt: prompt, aspect_ratio: j.ar, resolution: '2K', response_format: 'b64_json', input_references: ref }, meta: { option_no: pick, stage: 'final', variant: j.variant, concept: picked.concept || '', change_ideas: [], prompt: prompt } };\n  });\n  return [{ json: Object.assign(base, { kind: 'final', jobs: jobs, ref_url: picked.public_url }) }];\n}\nconst body = String(a.body_md || '').replace(/\\s*\\[\\[S:[^\\]]+\\]\\]/g, '').slice(0, 5000);\nconst li = String(a.linkedin_text || '').replace(/\\s*\\[\\[S:[^\\]]+\\]\\]/g, '').slice(0, 1500);\nconst sys = 'You are the art director for the author, who writes about AI in HR for enterprise CHROs on LinkedIn and a blog. You design header images that look like a CEO keynote slide or a top business magazine cover: visionary, confident, premium. ' + SAFE + ' Prefer strong visual metaphors over literal office scenes or generic glowing brains and robots. HOOK: for each option pick a headline of 3 to 9 words copied word for word from the article title, the LinkedIn post or the article (its hook lines first). Never invent or reword it. The image concept must express that hook. Each prompt must include the hook in double quotes and say where and how it is set. Return JSON only: {\"options\": [{\"hook_text\": \"the exact words\", \"concept\": \"the idea in one plain sentence\", \"prompt\": \"a complete image-generation prompt, 70 to 130 words, covering the headline text and its placement, subject, composition, style, palette and lighting\", \"change_ideas\": [\"a short idea to improve or vary it\", \"another short idea\"]}]} with exactly 3 options. Use at least 2 different hooks across the 3 options.';\nlet user;\nif (picked) {\n  user = 'ARTICLE TITLE: ' + a.title + '\\n\\nLINKEDIN POST:\\n' + li + '\\n\\nthe author picked this image (it is attached to the image model as image 1):\\nCONCEPT: ' + (picked.concept || '') + '\\nPROMPT USED: ' + (picked.prompt || '') + '\\n\\nCHANGES ASKED: ' + (notes || 'none, give 3 refined variations') + '\\n\\nWrite 3 variations that apply the changes faithfully. Each prompt must start with \"Edit image 1:\" and say what to keep and what to change. Keep the headline from image 1 unless the changes ask for different text; any new headline must still be copied word for word from the article. Make the 3 differ slightly in how they apply the change.';\n} else {\n  user = 'ARTICLE TITLE: ' + a.title + '\\n\\nLINKEDIN POST (its first lines are the hook):\\n' + li + '\\n\\nARTICLE:\\n' + body + (notes ? '\\n\\nDIRECTION FOR THE IMAGE (follow it): ' + notes : '') + '\\n\\nGive 3 clearly different concepts: for example one bold visual metaphor, one human-centered scene with anonymous leaders, and one architectural or abstract future-scape. Wide 16:9 compositions.';\n}\nconst req = { model: M.art, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }], max_tokens: 4000, reasoning: { effort: 'low' }, usage: { include: true } };\nreturn [{ json: Object.assign(base, { kind: 'llm', req: req, ref_url: picked ? picked.public_url : '', picked_concept: picked ? picked.concept : '' }) }];\n"
+      },
+      "id": "6fd802e1-6ebe-4432-9eba-76e7b2de1e80"
+    },
+    {
+      "name": "What to make",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "options",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "llm"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "final",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "final"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "problem"
+        }
+      },
+      "id": "4ed0b253-a754-4a25-9936-a79d3567a803"
+    },
+    {
+      "name": "Art director (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1100,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "id": "d44fb90a-76e6-4583-b0b0-f563ce2bfdcb"
+    },
+    {
+      "name": "Build jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const P = $('Plan').first().json;\nconst r = $input.first().json;\nconst c = r && r.choices && r.choices[0] && r.choices[0].message;\nif (!c) throw new Error('Art director gave no answer: ' + JSON.stringify(r).slice(0, 400));\nlet t = String(c.content || '').trim();\nconst s = t.indexOf('{'), e = t.lastIndexOf('}');\nif (s < 0 || e < 0) throw new Error('Art director answer had no JSON: ' + t.slice(0, 300));\nconst d = JSON.parse(t.slice(s, e + 1));\nconst opts = (d.options || []).slice(0, 3);\nif (opts.length < 3) throw new Error('Art director returned ' + opts.length + ' options, expected 3');\nreturn opts.map(function (o, i) {\n  const hook = String(o.hook_text || '').trim();\n  const prompt = String(o.prompt || '') + (hook ? '\\n\\nHeadline text, exactly: \"' + hook + '\"' : '') + '\\n\\n' + P.safe;\n  const body = { model: P.model, prompt: prompt, aspect_ratio: '16:9', resolution: '1K', response_format: 'b64_json' };\n  if (P.ref_url) body.input_references = [{ type: 'image_url', image_url: { url: P.ref_url } }];\n  const concept = String(o.concept || '') + (hook ? ' Headline: \"' + hook + '\"' : '');\n  return { json: { body: body, meta: { option_no: i + 1, stage: 'draft', variant: 'draft', concept: concept, change_ideas: (o.change_ideas || []).map(String).slice(0, 3), prompt: prompt } } };\n});\n"
+      },
+      "id": "6e28be4b-6ba4-4281-a796-7d02d04c4a30"
+    },
+    {
+      "name": "Final jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        380
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $('Plan').first().json.jobs.map(function (j) { return { json: j }; });\n"
+      },
+      "id": "d82dfe26-eee3-4620-ac4f-80638a372cf0"
+    },
+    {
+      "name": "Make image (Nano Banana 3)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/images",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "id": "ea859de0-a690-4939-92dc-3d428994065b"
+    },
+    {
+      "name": "Write problem email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        560
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst P = $input.first().json;\nreturn [{ json: { subject: '[Blog-Engine] Images' + (P.code ? ' for #' + P.code + ': ' + P.title : ''), html: '<div style=\"font-family:Arial,sans-serif;font-size:14px\">' + '<p>' + esc(P.message) + '</p></div>' } }];\n"
+      },
+      "id": "940ec3e9-e181-46d0-9684-94a427a31c95"
+    },
+    {
+      "name": "Store image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const P = $('Plan').first().json;\nconst jobs = P.kind === 'final' ? $('Final jobs').all() : $('Build jobs').all();\nconst items = $input.all();\nconst out = [];\nfor (let i = 0; i < items.length; i++) {\n  const r = items[i].json;\n  const d = (r.data || [])[0];\n  if (!d || !d.b64_json) throw new Error('The image model returned no image for job ' + (i + 1) + ': ' + JSON.stringify(r).slice(0, 300));\n  const mime = d.media_type || 'image/png';\n  const ext = mime.indexOf('jpeg') >= 0 ? 'jpg' : (mime.indexOf('webp') >= 0 ? 'webp' : 'png');\n  const m = jobs[i].json.meta;\n  const file = 'r' + P.round + '-' + m.stage + '-' + m.variant + '-' + m.option_no + '-' + Date.now() + '.' + ext;\n  const path = P.code + '/' + file;\n  out.push({ json: { path: path, mime: mime, meta: m, cost: Number((r.usage || {}).cost || 0) }, binary: { data: { data: d.b64_json, mimeType: mime, fileName: file, fileExtension: ext } } });\n}\nreturn out;\n"
+      },
+      "id": "c26f918f-c766-4f09-9809-e8232ad51eb6"
+    },
+    {
+      "name": "Upload to storage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/storage/v1/object/blog-engine-images/{{ $json.path }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ $json.mime }}"
+            },
+            {
+              "name": "x-upsert",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "8dae974c-1b92-42bf-a270-f0d48ccb26bc"
+    },
+    {
+      "name": "Image rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const P = $('Plan').first().json;\nconst S = $('Store image').all();\nconst base = 'https://YOUR_PROJECT_REF.supabase.co/storage/v1/object/public/blog-engine-images/';\nconst rows = S.map(function (s) {\n  const m = s.json.meta;\n  return { origin: 'ai_generated', article_id: P.article.id, round: P.round, option_no: m.option_no, stage: m.stage, variant: m.variant, model: P.model, prompt: m.prompt, concept: m.concept, storage_path: 'blog-engine-images/' + s.json.path, public_url: base + s.json.path, cost_usd: s.json.cost, alt_text: (m.concept || P.title || '').slice(0, 300), chosen: m.stage === 'final' };\n});\nconst runs = S.map(function (s) { return { agent: 'image', model: P.model, article_id: P.article.id, tokens_in: 0, tokens_out: 0, cost_usd: s.json.cost }; });\nlet llmCost = 0;\nif (P.kind === 'llm') { const r = $('Art director (Opus 5.5)').first().json; const u = (r && r.usage) || {}; llmCost = Number(u.cost || 0); runs.push({ agent: 'image_director', model: (r && r.model) || 'anthropic/claude-opus-5.5', article_id: P.article.id, tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: llmCost }); }\nconst total = runs.reduce(function (t, x) { return t + Number(x.cost_usd || 0); }, 0);\nreturn [{ json: { rows: rows, runs: runs, total: total, llm_cost: llmCost } }];\n"
+      },
+      "id": "d487f1c4-40be-456d-8422-542fd9f53bb7"
+    },
+    {
+      "name": "Save images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/images",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "5bd3eb1c-e651-4feb-8725-766ebd2f6f0a"
+    },
+    {
+      "name": "Save image costs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/llm_runs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Image rows').first().json.runs) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "99c96607-6eab-4dce-aee4-8c90354bb8f7"
+    },
+    {
+      "name": "Update article image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2860,
+        300
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?id=eq.{{ $('Plan').first().json.article.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ image_round: $('Plan').first().json.round, image_status: $('Plan').first().json.kind === 'final' ? 'final' : 'awaiting_pick', image_feedback: $('Plan').first().json.notes || null, updated_at: $now.toISO() }, $('Plan').first().json.kind === 'final' ? { image_id: (JSON.parse($('Save images').first().json.data || '[]')[0] || {}).id || null } : {})) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "id": "59788545-8089-4a9b-88bf-f7e2e1b86277"
+    },
+    {
+      "name": "Write image email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst P = $('Plan').first().json;\nconst R = $('Image rows').first().json;\nconst saved = JSON.parse($('Save images').first().json.data || '[]');\nconst rows = saved.length ? saved : R.rows;\nconst S = $('Store image').all();\nconst cost = '$' + R.total.toFixed(2);\nlet html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">';\nlet subject;\nif (P.kind === 'final') {\n  subject = '[Blog-Engine] Final images ready for #' + P.code + ': ' + P.title;\n  html += '<p>Here are the high-resolution images for <b>' + esc(P.title) + '</b>, made from option ' + P.pick + '.</p>';\n  rows.forEach(function (r) {\n    const label = r.variant === 'wix' ? 'Website blog cover, 16:9' : 'LinkedIn post image, 4:5 portrait';\n    html += '<h3 style=\"margin:18px 0 6px\">' + label + '</h3><a href=\"' + r.public_url + '\"><img src=\"' + r.public_url + '\" style=\"max-width:' + (r.variant === 'wix' ? 640 : 420) + 'px;width:100%;border-radius:6px\" alt=\"' + esc(r.alt_text) + '\"></a><p style=\"margin:4px 0\"><a href=\"' + r.public_url + '\">Open full size</a></p>';\n  });\n  html += '<div style=\"background:#eef5ff;border-left:4px solid #2b6cb0;padding:10px 14px;margin-top:18px\"><p style=\"margin:0 0 6px\"><b>Ready to go live?</b> Reply to this email with <b>PUBLISH</b> as the first word. The article, with these images, then goes to your website and your LinkedIn, and you get both links by email. Nothing is posted before that.</p></div>';\n  html += '<p><b>Want something different?</b> Reply starting with <b>FINAL ' + P.pick + ': your touch-ups</b> to redo these, or <b>IMAGE: your idea</b> for 3 new options.</p>';\n} else {\n  subject = '[Blog-Engine] Image options (round ' + P.round + ') for #' + P.code + ': ' + P.title;\n  html += '<p>' + (P.pick ? 'Here are 3 variations of option ' + P.pick + (P.notes ? ' with your changes: <i>' + esc(P.notes) + '</i>' : '') : '3 low-resolution image options for <b>' + esc(P.title) + '</b>' + (P.notes ? ', following your direction: <i>' + esc(P.notes) + '</i>' : '')) + '.</p>';\n  S.forEach(function (s, i) {\n    const m = s.json.meta; const r = rows[i] || {};\n    html += '<h3 style=\"margin:20px 0 6px\">Option ' + m.option_no + '</h3><img src=\"' + r.public_url + '\" style=\"max-width:560px;width:100%;border-radius:6px\" alt=\"' + esc(m.concept) + '\"><p style=\"margin:6px 0\"><b>Idea:</b> ' + esc(m.concept) + '</p>';\n    if (m.change_ideas && m.change_ideas.length) html += '<p style=\"margin:4px 0\"><b>Change ideas:</b></p><ul style=\"margin:4px 0\">' + m.change_ideas.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>';\n  });\n  html += '<div style=\"background:#eef5ff;border-left:4px solid #2b6cb0;padding:10px 14px;margin-top:18px\"><p style=\"margin:0 0 6px\"><b>Reply to this email, starting with one of these:</b></p><ul style=\"margin:0\"><li><b>FINAL 2</b> : make option 2 in high resolution for LinkedIn and the website</li><li><b>IMAGE 2: warmer colors, add a sunrise</b> : 3 new variations of option 2 with your changes (you can use the change ideas above)</li><li><b>IMAGE: your idea</b> : 3 fresh options in a new direction</li></ul><p style=\"margin:6px 0 0\">Any reply to this email only changes the images, never the article text.</p></div>';\n}\nhtml += '<p style=\"color:#777;font-size:12px;margin-top:16px\">Model: Nano Banana 3 (Google). Cost of this round: ' + cost + '. AI-generated, no web images used.</p></div>';\nreturn [{ json: { subject: subject, html: html } }];\n"
+      },
+      "id": "2466726a-fa94-4456-a758-e46bd4cc8177"
+    },
+    {
+      "name": "Email author",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3300,
+        300
+      ],
+      "webhookId": "ea402eba-1aad-4dee-a608-ebf39b5c5bd6",
+      "parameters": {
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "11bca629-e62b-49c5-82fa-3db9f9fb7a3b"
+    }
+  ],
+  "connections": {
+    "Called by Blog-Engine": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test call (keep disabled)": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Get article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get article": {
+      "main": [
+        [
+          {
+            "node": "Get earlier images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get earlier images": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "What to make",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Art director (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Build jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build jobs": {
+      "main": [
+        [
+          {
+            "node": "Make image (Nano Banana 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final jobs": {
+      "main": [
+        [
+          {
+            "node": "Make image (Nano Banana 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make image (Nano Banana 3)": {
+      "main": [
+        [
+          {
+            "node": "Store image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store image": {
+      "main": [
+        [
+          {
+            "node": "Upload to storage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to storage": {
+      "main": [
+        [
+          {
+            "node": "Image rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image rows": {
+      "main": [
+        [
+          {
+            "node": "Save images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save images": {
+      "main": [
+        [
+          {
+            "node": "Save image costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save image costs": {
+      "main": [
+        [
+          {
+            "node": "Update article image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update article image": {
+      "main": [
+        [
+          {
+            "node": "Write image email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write image email": {
+      "main": [
+        [
+          {
+            "node": "Email author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write problem email": {
+      "main": [
+        [
+          {
+            "node": "Email author",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What to make": {
+      "main": [
+        [
+          {
+            "node": "Art director (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Final jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write problem email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "executionTimeout": 1800,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}
