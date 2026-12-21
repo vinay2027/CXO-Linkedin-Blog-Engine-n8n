@@ -12,6 +12,12 @@ const usedBy = {}; d.picks = (d.picks || []).filter(function (x) { const p = st.
 d.thought_ids = (d.thought_ids || []).filter(function (x) { return st.thoughts.some(function (t) { return t.id === x; }); });
 d.called_it = (d.called_it || []).filter(function (c) { return d.picks.indexOf(c.source_id) >= 0 && st.predictions.some(function (p) { return p.id === c.prediction_id; }); });
 const people = {}; st.pool.filter(function (p) { return d.picks.indexOf(p.id) >= 0; }).forEach(function (p) { people[p.author] = 1; });
+const s0 = $('Settings').first().json;
+const OWN = s0.own_thought || '';
+if (OWN) { st.thoughts.unshift({ id: 'own', body: 'MY OWN THOUGHT (the spine of this article, in my words): ' + OWN }); d.thought_ids = ['own'].concat(d.thought_ids || []); }
+st.request_id = s0.request_id || ''; st.instructions = s0.instructions || ''; st.want_report = !!s0.want_report;
+st.min_people = OWN ? 0 : (s0.mode === 'urgent' ? 1 : 2);
+d.report = (d.report || []).filter(function (x) { return ids.indexOf(x.source_id) >= 0; });
 st.research = d;
-st.enough = d.enough === true && d.picks.length >= 2 && Object.keys(people).length >= 2;
+st.enough = OWN ? true : (d.enough === true && d.picks.length >= st.min_people && Object.keys(people).length >= st.min_people);
 return [{ json: { state: st, ok: st.enough } }];

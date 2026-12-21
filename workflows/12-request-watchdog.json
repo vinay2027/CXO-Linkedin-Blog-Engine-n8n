@@ -1,0 +1,250 @@
+{
+  "name": "Blog-Engine · 12 Request watchdog + daily digest",
+  "nodes": [
+    {
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "b87c61a1-5df7-4656-92e1-18e6f7a1cc59"
+    },
+    {
+      "name": "Find stuck requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/rpc/blog_engine_stuck_requests",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"minutes\": 30}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "97a226d1-9e4f-4082-a0b3-512087c31020"
+    },
+    {
+      "name": "Write stuck alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nlet rows = []; try { rows = JSON.parse($input.first().json.data || '[]'); } catch (e) { rows = []; }\nif (!Array.isArray(rows) || !rows.length) return [];\nconst li = rows.map(function (r) { return '<li><b>R-' + r.id + '</b> ' + esc(r.summary || r.action || '') + ' : still <i>' + esc(String(r.state).replace(/_/g, ' ')) + '</i> since ' + esc(new Date(r.created_at).toLocaleString('en-CA', { timeZone: 'America/New_York' })) + '</li>'; }).join('');\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\"><p><b>Heads up: ' + rows.length + ' request' + (rows.length > 1 ? 's are' : ' is') + ' taking longer than 30 minutes.</b> Something may have stopped. Reply to this email with what you want done, for example: retry R-' + rows[0].id + '.</p><ul>' + li + '</ul></div>';\nreturn [{ json: { subject: '[Blog-Engine] Stuck: ' + rows.map(function (r) { return 'R-' + r.id; }).join(', '), html: html } }];\n"
+      },
+      "id": "4e22707a-5dd1-4e32-9932-189aad7188df"
+    },
+    {
+      "name": "Email stuck alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        672,
+        0
+      ],
+      "webhookId": "abcc0187-e874-4f09-a4cb-dedf495269fa",
+      "parameters": {
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1f15123c-f103-40e4-b0ac-f2d482fbd182"
+    },
+    {
+      "name": "Daily 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "74c84690-5fdd-443d-a191-f5cff3898b50"
+    },
+    {
+      "name": "Get open requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        224
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/rpc/blog_engine_ctx",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\": null, \"tests\": false}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "d5895a21-c69d-45d6-87d4-189cc58e0923"
+    },
+    {
+      "name": "Write daily digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nlet c = {}; try { c = JSON.parse($input.first().json.data || '{}'); } catch (e) { c = {}; }\nconst open = c.open_requests || [];\nif (!open.length) return [];\nconst label = { received: 'received', working: 'working on it', waiting_on_author: 'waiting for your answer', draft_sent: 'draft sent, waiting for your APPROVE or CHANGES' };\nconst li = open.map(function (r) { return '<li><b>R-' + r.id + '</b> ' + esc(r.summary || r.action || '') + ' : <i>' + esc(label[r.state] || r.state) + '</i>' + (r.approval_code ? ' (draft #' + esc(r.approval_code) + (r.title ? ', ' + esc(r.title) : '') + ')' : '') + '</li>'; }).join('');\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\"><p>Good morning. Here is everything open in your blog engine.</p><ul>' + li + '</ul><p style=\"color:#666;font-size:12px\">Reply in plain words to act on any of these, for example: retry R-3, or drop R-5.</p></div>';\nreturn [{ json: { subject: '[Blog-Engine] Daily digest: ' + open.length + ' open', html: html } }];\n"
+      },
+      "id": "dafd75ab-7070-4f65-9a5e-ae398e3d1c66"
+    },
+    {
+      "name": "Email daily digest",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        672,
+        224
+      ],
+      "webhookId": "80f600af-a756-4461-9c4c-8bc1b2fdad96",
+      "parameters": {
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d0b9ecee-70b0-480e-bd73-5af4741be7a3"
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Find stuck requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find stuck requests": {
+      "main": [
+        [
+          {
+            "node": "Write stuck alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write stuck alert": {
+      "main": [
+        [
+          {
+            "node": "Email stuck alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get open requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get open requests": {
+      "main": [
+        [
+          {
+            "node": "Write daily digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write daily digest": {
+      "main": [
+        [
+          {
+            "node": "Email daily digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

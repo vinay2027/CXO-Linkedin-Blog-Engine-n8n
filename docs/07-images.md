@@ -21,6 +21,10 @@ Images are made **after** the text is approved, so the picture expresses the fin
 - **Safe zone:** headline and subject inside the middle 50% of the width and 70% of the height, headline on 2 or 3 short lines. Blog layouts and feeds crop covers to other shapes; the edges must hold only background.
 - No other text, no logos or product screens of real companies, no real or recognizable people, nothing dystopian.
 
+## Style memory
+
+The art director also reads the active `image_style` rows of `memory_notes` (add one by email with `RULE image: ...`) and the concepts of your last 3 final covers, so your images keep one brand feel without repeating ideas. The starter rule asks for CEO-first images: the reader feels the problem at a glance, like a keynote slide or a business-magazine cover, with 3 different concepts per round (a scene, a metaphor, a bold typographic design). Learning posts get a warm, human look with anonymous figures; book reviews get one visual metaphor and never the real cover.
+
 ## Other sources
 
 The `images` table also accepts `envato` (licensed stock, with item id and licence code required) and `author_upload`. Never pull images from the open web.

@@ -2,6 +2,10 @@
 
 `PUBLISH` runs **06 Publish**. It posts to Wix first, then LinkedIn, then emails you both links.
 
+## Categories and history (1.1)
+
+If you fill in your Wix category ids in 06 › Add Wix category, industry articles go to one category and personal posts (learning, book review) to another. After every publish, the post is saved to `past_posts`, so later posts can link back to it and avoid reusing its hook. You can also import your older posts into `past_posts` (see the end of `supabase/memory-seed.sql`).
+
 ## Guards
 
 Nothing is posted unless: the article is `approved`, both final images exist, it has no `wix_post_id` yet (no duplicates), every citation tag has a saved source, and the LinkedIn text fits under about 2,950 characters. Otherwise you get a "Not published" email with the reasons.

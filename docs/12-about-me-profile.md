@@ -44,3 +44,13 @@ Write each line as a plain fact in the third person. Keep each one short. Start 
 ## Keep it fresh
 
 Review the profile every quarter. When a private item becomes public (a launch, a partnership), add it then. When a draft gets a fact about you wrong, fix the profile line it came from, not just the draft.
+
+## Where the profile lives (1.1)
+
+You can keep your profile in two places, and the writers read both:
+
+- the `PROFILE` lines in the EDIT ME block (03 › Settings and 04 › Ask reviser), and
+- rows of kind `profile` in the `memory_notes` table (numbers 1 to 12 in `supabase/memory-seed.sql`).
+
+The table is easier to keep current: you can edit it in Supabase without touching the workflows, and the personal posts and the email orchestrator read it too. Keep row 4 (the first-party rule): it tells the fact-checkers that what you say about your own work needs no outside source.
+

@@ -4,7 +4,7 @@
 function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }
 function parseJ(t) { t = String(t || '').trim().replace(/^\s*\x60{3}(?:json)?/i, '').replace(/\x60{3}\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }
 function cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }
-const st = $('Read tone, ask LinkedIn adapter').first().json.state; const r = $input.first().json;
+const st = $('Read humanizer').first().json.state; const r = $input.first().json;
 st.runs.push(cost('linkedin', r));
 let d = {}; try { d = parseJ(answer(r)); } catch (e) { d = {}; }
 const ids = st.pool.map(function (p) { return p.id; });

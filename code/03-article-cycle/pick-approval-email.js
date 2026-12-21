@@ -39,4 +39,13 @@ if (v.length) {
   const k = html.indexOf('<h3>LinkedIn version</h3>');
   html = k >= 0 ? html.slice(0, k) + block + html.slice(k) : html + block;
 }
-return [{ json: { subject: j.subject, html: html } }];
+const rid = st.request_id || '';
+const rep = (st.research && st.research.report) || [];
+const byId = {}; (st.pool || []).forEach(function (p) { byId[p.id] = p; });
+let top = '';
+if (rid || st.instructions) top += '<div style="border:1px solid #ccc;border-radius:6px;padding:10px 14px;margin:10px 0;background:#fafafa">' + (rid ? '<p style="margin:0 0 6px"><b>Request R-' + esc(rid) + '</b>. Reply STATUS any time to see all open requests.</p>' : '') + (st.instructions ? '<p style="margin:0"><b>Your instructions (followed by the writer and tone editor):</b> ' + esc(st.instructions) + '</p>' : '') + '</div>';
+if (rep.length && (st.want_report || rid)) top += '<div style="border:1px solid #ccc;border-radius:6px;padding:10px 14px;margin:10px 0"><h3 style="margin-top:0">Research report: what your voices said (last 15 days, every link opened and checked)</h3><ul>' + rep.map(function (x) { const p = byId[x.source_id]; if (!p) return ''; return '<li><b>' + esc(p.author) + '</b>, <a href="' + esc(p.url) + '">' + esc(String(p.title || '').slice(0, 110)) + '</a>' + (p.date ? ' (' + esc(p.date) + ')' : '') + ': ' + esc(x.said || '') + '</li>'; }).join('') + '</ul></div>';
+if (top) { const k = html.indexOf('>'); html = html.slice(0, k + 1) + top + html.slice(k + 1); }
+const subject = rid ? String(j.subject).replace('[Blog-Engine]', '[Blog-Engine] R-' + rid) : j.subject;
+return [{ json: { subject: subject, html: html } }];
+

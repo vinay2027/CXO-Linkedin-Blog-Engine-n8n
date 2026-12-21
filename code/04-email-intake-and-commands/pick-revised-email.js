@@ -11,7 +11,10 @@ const SRC = (function () { try { return JSON.parse($('Get handles').first().json
 const pn = function (n) { return String(n || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); };
 const handleOf = function (a) { const k = pn(a).toLowerCase(); return SRC.find(function (x) { return pn(x.name).toLowerCase() === k && x.linkedin_handle; }) || null; };
 const cited = (st.pool || []).filter(function (p) { return (st.cited || []).indexOf(p.id) >= 0; });
-let html = j.html; const men = [], miss = [], done = {};
+let html = j.html;
+const hn = (function () { try { return String($('Read article humanizer').first().json.state.humanizer_note || ''); } catch (e) { return ''; } })();
+if (hn) html = html.replace('Fact-check: passed. Source links were re-opened and checked.', 'Fact-check: passed. Source links were re-opened and checked. ' + esc(hn));
+const men = [], miss = [], done = {};
 const open = '<h3>LinkedIn version</h3><div style="border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:12px 0;white-space:pre-wrap">';
 let a = html.indexOf(open), b = a >= 0 ? html.indexOf('</div>', a + open.length) : -1;
 let liBox = a >= 0 && b > a ? html.slice(a + open.length, b) : '';

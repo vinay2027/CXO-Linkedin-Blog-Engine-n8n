@@ -1,7 +1,7 @@
 // Workflow: Blog-Engine · 03 Article cycle (every other week)
 // Node: Settings
 
-const inp = $input.first().json || {};
+const inp = (function () { try { return $('Urgent article (called by intake)').first().json || {}; } catch (e) { return {}; } })();
 const mode = inp.mode === 'urgent' ? 'urgent' : 'weekly';
 if (mode !== 'urgent') {
   const anchor = Date.parse('2026-12-19T09:00:00Z');
@@ -40,4 +40,14 @@ const RULES = [
  "15. The author's view alongside the others: this is the author's article, not a roundup. Right after the hook, and in every ## section, add 1 to 3 sentences of their own first-person view: what it means for the reader, where they agree or add a different angle, what they would do next, or where they think it goes. About a quarter of the article should be in their voice. Views are framed as opinion (I believe, My take, I would) and never add new facts; any fact in them comes from the AUTHOR PROFILE or AUTHOR THOUGHTS."
 ].join('\n');
 const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)];
-return [{ json: { mode: mode, topic: String(inp.topic || ''), code: c, since: new Date(Date.now() - 15 * 864e5).toISOString(), today: new Date().toISOString().slice(0, 10), rules: RULES, profile: PROFILE } }];
+function rowsOf(n) { try { const x = JSON.parse($(n).first().json.data || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } }
+const MN = rowsOf('Get memory notes');
+const memProfile = MN.filter(function (x) { return x.kind === 'profile'; }).map(function (x) { return '- ' + x.body; });
+const standing = MN.filter(function (x) { return x.kind === 'standing_rule' && (!x.post_type || x.post_type === 'industry'); }).map(function (x) { return '- ' + x.body; });
+const hooks = rowsOf('Get recent hooks').map(function (a) { const f = String(a.linkedin_text || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || ''; return f.replace(/\s*\[\[S:[^\]]+\]\]/g, '').slice(0, 200); }).filter(Boolean);
+const PROFILE_USE = memProfile.length ? 'AUTHOR PROFILE (their own experience; public facts you may use as given, without a source tag; never stretch or add to them):\n' + memProfile.join('\n') : PROFILE;
+const RULES_USE = RULES + (standing.length ? '\n\nSTANDING RULES FROM AUTHOR (always follow; they override the style rules above):\n' + standing.join('\n') : '') + (hooks.length ? '\n\nHIS RECENT OPENING LINES (do not reuse these hooks or their shape; keep their voice consistent):\n' + hooks.map(function (h) { return '- ' + h; }).join('\n') : '');
+const INSTR = String(inp.instructions || '').trim().slice(0, 4000);
+const OWN = String(inp.own_thought || '').trim().slice(0, 6000);
+const RULES_FINAL = RULES_USE + (INSTR ? '\n\nAUTHOR\'S INSTRUCTIONS FOR THIS ARTICLE (their own words; follow them exactly; they override the style rules above, but never the no-hallucination, tone and privacy rules):\n' + INSTR : '') + (OWN ? '\n\nTHIS ARTICLE IS BUILT ON AUTHOR\'S OWN THOUGHT (it is given to you as a AUTHOR THOUGHT starting with "MY OWN THOUGHT"). Their thought and experience are the spine and their first-person voice leads. Other voices are optional support: cite one only where it truly connects, and never force a citation. If no other voice connects, the article stands on their thought alone.' : '');
+return [{ json: { request_id: String(inp.request_id || ''), instructions: INSTR, own_thought: OWN, want_report: String(inp.want_report || '') === 'true', mode: mode, topic: String(inp.topic || ''), code: c, since: new Date(Date.now() - 15 * 864e5).toISOString(), today: new Date().toISOString().slice(0, 10), rules: RULES_FINAL, profile: PROFILE_USE } }];

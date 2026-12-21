@@ -20,6 +20,10 @@ Rules live in two places: the **house rules** the models are told (03 › Settin
 14. **Private:** no unannounced deals, partners, plans or ventures.
 15. **The author's view:** after the hook and in every section; about a quarter of the piece; opinion only, no new facts.
 
+## Standing rules from memory
+
+Besides the 15 house rules in code, every writer reads the active rows of `memory_notes` (see `supabase/memory-seed.sql`). The starter set adds: a blog style guide (open with the trending problem, short plain paragraphs, a numbered "changes I would make" list, closing question), links placed on the descriptive phrase (`[a story about two account managers][[S:id]]`), the 10-point compelling rules, and "industry articles are discussion generators": a trending problem, the competing answers laid out fairly, the author's leaning with an honest limit, and one question asking readers for their solution. No company section and no selling.
+
 ## Hard checks in code
 
 | Where | Check | If it fails |
@@ -31,9 +35,11 @@ Rules live in two places: the **house rules** the models are told (03 › Settin
 | 03 Check citations | Every `[[S:id]]` exists in the verified pool, and only those ids | Treated as a fact-check failure |
 | 03 Fact-checker | Each tagged sentence is supported by its excerpt, named people match the source author, quotes are verbatim, untagged facts are opinion or profile facts, nothing private, nothing negative | One fix pass by the writer, then a second check |
 | 03 Second fact-check | Same | Blocked report emailed; article saved as `failed_verification`, never sent for approval |
-| 03 Tone editor | The set of citation tags must be identical before and after | Tone change discarded, fact-checked text kept |
+| 11 Final editor | Same set of `[[S:]]`/`[[P:]]` tags, every quote unchanged (cutting is fine), no new number, length within 70% to 130% | That part keeps the fact-checked text; the draft is never blocked |
+| 03, 04, 10 Fact-checkers | Anything the author states about their own company, any information the author shares (emails, instructions, thoughts, calls) and the author's own earlier articles are first-party | Never listed as a problem; no outside source needed |
 | 03 Vision tracker | Only the author's own forward-looking statements | Saved to `predictions` for future "called it" moments |
-| 04 Normalize and check sender | Sender is exactly your address and the subject contains `Blog-Engine` | Email ignored silently |
+| 04 Normalize and check sender | Sender is one of your addresses and the subject contains `Blog-Engine`; a lone "Rejected" is not read as REJECT | Email ignored silently |
+| 04 Orchestrator | Every email becomes a numbered request (R-n) with its state; follow-ups link to the earlier request | If the model budget is used up, AI commands are refused with a plain reply |
 | 04 Decide | APPROVE, PUBLISH only as the first word | Treated as a question, with a safe reply |
 | 04 Decide | REMOVE needs the full article title in the subject | Nothing removed, reply explains |
 | 04 Decide | APPROVE only when status is `awaiting_approval` | Reply says why nothing happened |
@@ -44,12 +50,14 @@ Rules live in two places: the **house rules** the models are told (03 › Settin
 | Supabase | Thoughts expire after 4 months; agents read the `live_thoughts` view; a nightly job deletes expired rows | An expired thought cannot be used |
 | Supabase | RLS on every table, no policies | Only the service-role key in n8n can read or write |
 | 08 / 09 | Header key on the webhook, caller number on an allow list | "Sorry, this line is private" |
+| 12 Watchdog | A request still `received` or `working` after 30 minutes | One alert email per request |
 
 ## Schedule
 
 - **Harvester:** daily, 5 AM.
 - **Article cycle:** the trigger fires every Saturday at 4 AM; Settings skips the off weeks by counting from the `anchor` date. URGENT runs at any time.
 - **Thought cleanup:** nightly in Supabase (`pg_cron`).
+- **Watchdog:** every 15 minutes; daily digest at 8 AM when something is open.
 
 ## Status life cycle of an article
 

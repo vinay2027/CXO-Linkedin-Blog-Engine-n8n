@@ -1,0 +1,1732 @@
+{
+  "name": "Blog-Engine · 10 Personal posts (learning + book review)",
+  "nodes": [
+    {
+      "id": "961e42cc-6fcb-4286-802b-4b70b2522e2c",
+      "name": "Called by intake",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "post_type"
+            },
+            {
+              "name": "subject"
+            },
+            {
+              "name": "input_text"
+            },
+            {
+              "name": "request_id"
+            },
+            {
+              "name": "instructions"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10e897d0-673d-42f6-8f6e-03a3bda3ad84",
+      "name": "Test call (keep disabled)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "options": {},
+        "path": "blog-engine-personal-test",
+        "responseMode": "onReceived"
+      },
+      "disabled": true,
+      "webhookId": "03c27766-8d53-4b2f-9587-bc87087586be"
+    },
+    {
+      "id": "ad2ba976-cbc2-447a-8730-b266bb3a1104",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const j = $input.first().json || {};\nconst inp = (j.body && typeof j.body === 'object' && !j.post_type) ? j.body : j;\nconst type = /book/i.test(String(inp.post_type || '')) ? 'book_review' : 'learning';\nconst subject = String(inp.subject || '').replace(/\\s+/g, ' ').trim().slice(0, 200);\nconst input = String(inp.input_text || '').trim().slice(0, 8000);\nlet person = '', book = '', author = '';\nif (type === 'book_review') { const m = subject.match(/^(.*?)\\s+by\\s+(.+)$/i); book = (m ? m[1] : subject).replace(/^[\"'“]+|[\"'”]+$/g, '').trim(); author = m ? m[2].trim() : ''; }\nelse { person = subject.replace(/^[\"']|[\"']$/g, '').trim(); }\nconst links = [...new Set((input.match(/https?:\\/\\/[^\\s<>\"')\\]]+/g) || []).map(function (u) { return u.replace(/[.,;]+$/, ''); }))].slice(0, 5);\nconst A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)];\nreturn [{ json: { post_type: type, subject: subject, input: input, person: person, book: book, author: author, links: links, code: c, today: new Date().toISOString().slice(0, 10), test: inp.test === true || inp.test === 'true' } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "2eeebc75-e801-4ee0-b395-de3cc698cb94",
+      "name": "Get memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/memory_notes?select=no,kind,post_type,body,sort&active=eq.true&order=kind.asc,sort.asc,no.asc"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "de260aa1-e89f-4f7b-989a-3c85d3e23910",
+      "name": "Get past posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/past_posts?select=id,title,url,published_at,excerpt,category&order=published_at.desc.nullslast&limit=80"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "f39a36be-5370-4a2b-9145-8990b572c3ea",
+      "name": "Get recent articles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles?select=title,post_type,linkedin_text,created_at&status=in.(approved,published)&order=created_at.desc&limit=6"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "880b2ea4-4386-4ccc-a16c-4506b9d4157a",
+      "name": "Get sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/sources?select=id,name,linkedin_handle,linkedin_url,linkedin_urn&linkedin_handle=not.is.null"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "b48b447e-e42f-4c99-b747-cbb2c8737b3b",
+      "name": "Build context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Loads the author's memory: profile, house rules for this post type, their standing rules, core values, recent posts and past posts.\nconst S = $('Settings').first().json;\nconst P = function (n) { try { return JSON.parse($(n).first().json.data || '[]'); } catch (e) { return []; } };\nconst notes = P('Get memory'), past = P('Get past posts'), recent = P('Get recent articles');\nconst of = function (k) { return notes.filter(function (x) { return x.kind === k && (!x.post_type || x.post_type === S.post_type); }); };\nconst profile = 'AUTHOR PROFILE (their own experience; facts you may use as given, without a tag; never stretch or add to them):\\n' + of('profile').map(function (x) { return '- ' + x.body; }).join('\\n');\nconst house = (of('house_rule')[0] || {}).body || '';\nif (!house) throw new Error('No house rules found in memory_notes for ' + S.post_type);\nconst standing = of('standing_rule');\nconst values = of('core_value');\nconst rules = house + (standing.length ? '\\n\\nAUTHOR STANDING RULES (they gave these over time; they win over the rules above when they conflict):\\n' + standing.map(function (x) { return '- ' + x.body; }).join('\\n') : '');\nconst T = (function () { try { return $('Called by intake').first().json || {}; } catch (e) { return {}; } })();\nconst INSTR = String(T.instructions || '').trim().slice(0, 3000);\nconst IDEA = String(S.input || '').replace(/\\s+/g, ' ').trim().length < 600;\nconst rulesFinal = rules + (INSTR ? '\\n\\nAUTHOR\\'S INSTRUCTIONS FOR THIS POST (their own words; follow them exactly; they override the style rules above, but never the no-invention, tone and privacy rules):\\n' + INSTR : '') + (IDEA ? '\\n\\nAUTHOR SENT A SHORT IDEA, NOT A FULL WRITE-UP. Build the full post around their idea: develop it into their first-person reflection using the verified research, their profile, the core values and their past posts. Never invent personal events, conversations, dates, numbers or anecdotes they did not give. Where a personal moment would help, write it as reflection or belief (I keep coming back to..., I believe...) instead of a made-up story; the approval email will invite them to add a real moment.' : '');\nconst coreValues = 'CORE VALUES (your company values; use the exact name):\\n' + values.map(function (x) { return '- ' + x.body; }).join('\\n');\nconst pastList = past.map(function (p, i) { return { key: 'P' + (i + 1), id: p.id, title: p.title, url: p.url, date: p.published_at, category: p.category, excerpt: p.excerpt }; });\nconst recentHooks = recent.map(function (a) { return '- [' + a.post_type + '] ' + a.title + ' | opening: ' + String(a.linkedin_text || '').split('\\n')[0].slice(0, 160); }).join('\\n');\nconst memoryNote = 'YOUR RECENT POSTS (keep the same voice; do not reuse their hooks, openings or titles):\\n' + (recentHooks || '(none yet)');\nreturn [{ json: { rules: rulesFinal, instructions: INSTR, idea_mode: IDEA, request_id: String(T.request_id || ''), profile: profile, core_values: coreValues, memory: memoryNote, past: pastList, standing_count: standing.length } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8eebbaf4-1ada-427e-8216-89a6a468abd3",
+      "name": "Plan web search",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const S = $('Settings').first().json;\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nconst sys = 'You are a research assistant with web search. Report only pages you actually found in search results. Never guess or build URLs. Return JSON only.';\nconst note = S.input.replace(/\\s+/g, ' ').slice(0, 900);\nconst OUT = ' Return JSON only: {\"results\": [{\"author\": \"the person who wrote or spoke the piece (or whose official page it is)\", \"title\": \"...\", \"url\": \"...\", \"published\": \"YYYY-MM-DD or empty\"}]}';\nconst out = [];\nif (S.post_type === 'learning') {\n  out.push({ kind: 'person', user: 'Find public pages about ' + S.person + ': their official biography or profile page, interviews with them, talks they gave, or books and articles written by them. Use this note from someone who learned from them only to identify the right person: \"' + note.slice(0, 500) + '\". If you cannot confidently identify a public person with this name in this context, return {\"results\": []}. Up to 4 results.' + OUT });\n  out.push({ kind: 'voice', user: 'Find articles, talks, interviews or book pages by well-known leaders, CEOs, researchers or leadership and HR thinkers (not ' + S.person + ') who shared an idea similar to this personal learning: \"' + note + '\". Prefer reputable pages (Harvard Business Review, Forbes, MIT Sloan, McKinsey, TED, official author or company sites, published interviews). Each result must be written or spoken by one named person. At most one result per person. Any date. Up to 6 results.' + OUT });\n} else {\n  out.push({ kind: 'book', user: 'Find official pages for the book \"' + S.book + '\"' + (S.author ? ' by ' + S.author : '') + ': the publisher\\'s book page, the author\\'s official website page for this book, and a library or catalogue listing such as Open Library or Google Books. Up to 4 results. In \"author\" put the book\\'s author.' + OUT });\n  out.push({ kind: 'book', user: 'Find the official website or an official biography page of ' + (S.author || 'the author of the book \"' + S.book + '\"') + ', the author of \"' + S.book + '\". Up to 2 results. In \"author\" put the book\\'s author.' + OUT });\n}\nreturn out.map(function (q) { return { json: { kind: q.kind, req: ask('google/gemini-3.8-flash', sys, q.user, { plugins: [{ id: 'web', max_results: 8 }] }) } }; });\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "5ae42721-c06f-4917-ad5b-598696e31342",
+      "name": "Web search (Gemini Flash)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ max_tokens: 8000 }, $json.req)) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "8c88fbae-cac9-40e2-b197-b7e14e2d4ea0",
+      "name": "Collect pages to check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "jsCode": "function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; return c ? String(c.content || '') : ''; }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON'); return JSON.parse(t.slice(s, e + 1)); }\nconst clean = function (u) { let s = String(u || '').trim(); if (!/^https?:\\/\\/[^\\s]+$/i.test(s)) return null; s = s.replace(/#.*$/, ''); s = s.replace(/([?&])(utm_[a-z]+|ref)=[^&]*/gi, '$1').replace(/&{2,}/g, '&').replace(/\\?&/, '?').replace(/[?&]$/, ''); return s; };\nconst S = $('Settings').first().json;\nconst plans = $('Plan web search').all().map(function (i) { return i.json; });\nconst pages = [], seen = {}, perAuthor = {};\nconst add = function (o) { const u = clean(o.url); if (!u || seen[u] || /linkedin\\.com|lnkd\\.in|facebook\\.com|instagram\\.com|x\\.com|twitter\\.com/i.test(u)) return; seen[u] = 1; o.url = u; pages.push(o); };\n$input.all().forEach(function (it, k) {\n  const kind = (plans[k] || {}).kind || 'voice';\n  let res = []; try { res = parseJ(answer(it.json)).results || []; } catch (e) { res = []; }\n  res.slice(0, 6).forEach(function (w) {\n    let who = String(w.author || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim();\n    if (kind === 'person') who = S.person;\n    if (kind === 'book') who = S.author || who;\n    if (!who) return;\n    if (kind === 'voice') { const key = who.toLowerCase(); if (key === S.person.toLowerCase() || perAuthor[key]) return; perAuthor[key] = 1; }\n    const dt = w.published ? new Date(w.published) : null;\n    add({ url: w.url, title: w.title || '', author_name: who, published_at: (dt && !isNaN(dt)) ? dt.toISOString() : null, kind: kind, found_via: 'personal' });\n  });\n});\nS.links.forEach(function (u) { add({ url: u, title: '', author_name: '', published_at: null, kind: 'reference', found_via: 'author' }); });\nif (!pages.length) return [{ json: { url: null } }];\nreturn pages.slice(0, 16).map(function (p) { return { json: p }; });\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "2cd78527-fb5a-4fcf-9e6a-c5443ca68220",
+      "name": "Open each page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; link-checker/1.0)"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml"
+            }
+          ]
+        },
+        "method": "GET",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        },
+        "sendHeaders": true,
+        "url": "={{ $json.url || 'https://invalid.invalid/' }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c3aa01dd-4207-471e-b34c-9c3bf5df2cca",
+      "name": "Check links and authors",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const S = $('Settings').first().json;\nconst pages = $('Collect pages to check').all().map(function (i) { return i.json; });\nconst res = $input.all().map(function (i) { return i.json || {}; });\nconst dec = function (s) { return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#8217;|&rsquo;/g, \"'\").replace(/&quot;|&#8220;|&#8221;|&ldquo;|&rdquo;/g, '\"').replace(/&#8211;|&#8212;|&ndash;|&mdash;/g, '-').replace(/&[a-z#0-9]+;/gi, ' '); };\nconst hostOf = function (u) { const m = String(u || '').match(/^https?:\\/\\/([^\\/?#:]+)/i); return m ? m[1].toLowerCase().replace(/^www\\./, '') : 'unknown site'; };\nconst lastOf = function (n) { return String(n || '').trim().split(/\\s+/).pop().toLowerCase().replace(/[^a-z0-9À-ɏ'-]/g, ''); };\nconst out = [];\npages.forEach(function (p, k) {\n  if (!p.url) return;\n  const r = res[k] || {};\n  const status = Number(r.statusCode || 0);\n  const html = String(r.body || r.data || '');\n  const low = html.toLowerCase();\n  const main = (html.match(/<article[\\s\\S]*?<\\/article>/i) || html.match(/<main[\\s\\S]*?<\\/main>/i) || [html])[0];\n  const text = dec(main.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<nav[\\s\\S]*?<\\/nav>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\n  let author = p.author_name, title = p.title;\n  if (!title) { const t = html.match(/<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)/i) || html.match(/<title[^>]*>([^<]+)/i); title = t ? dec(t[1]).trim() : p.url; }\n  if (p.kind === 'reference') { const m = html.match(/<meta[^>]+name=[\"']author[\"'][^>]+content=[\"']([^\"']+)/i) || html.match(/<meta[^>]+property=[\"']og:site_name[\"'][^>]+content=[\"']([^\"']+)/i); author = m ? dec(m[1]).trim() : hostOf(p.url); }\n  let check = null;\n  if (p.kind === 'voice' || p.kind === 'person') { const l = lastOf(author); check = l.length > 1 && low.indexOf(l) >= 0; }\n  if (p.kind === 'book') { const words = String(S.book).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\\s+/).filter(function (w) { return w.length > 3; }).slice(0, 3); const l = lastOf(S.author || author); check = words.length > 0 && words.every(function (w) { return low.indexOf(w) >= 0; }) && (!l || low.indexOf(l) >= 0); }\n  const ok = status >= 200 && status < 300 && text.length > 300 && (p.kind === 'reference' || check === true);\n  out.push(Object.assign({}, p, { author_name: author || 'Unknown', title: String(title).slice(0, 300), link_status: status, author_on_page: check, ok: ok, excerpt: text.slice(0, 6000) }));\n});\nconst now = new Date().toISOString();\nconst rows = out.map(function (c) { return { url: c.url, title: c.title, author_name: c.author_name, published_at: c.published_at, summary: c.excerpt.slice(0, 400), found_via: c.found_via, source_id: null, link_status: c.link_status, author_on_page: c.author_on_page, checked_at: now }; });\nreturn [{ json: { rows: rows, checked: out } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "34c58164-b556-4d07-a2bd-0b75f61487e0",
+      "name": "Save checked links",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=representation"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($json.rows) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/source_items?on_conflict=url"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "1da8dd62-1f6c-41b9-be49-a3acebc0ad18",
+      "name": "Ask researcher",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + String(p.kind || '').toUpperCase() + ' source | ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction pastBlock(list) { return list.map(function (p) { return '[[P:' + p.key + ']] ' + String(p.date || '').slice(0, 10) + ' | ' + p.title + ' | ' + (p.category || '') + ' | ' + p.url + ' | ' + String(p.excerpt || '').replace(/\\s+/g, ' ').slice(0, 220); }).join('\\n'); }\nconst S = $('Settings').first().json; const C = $('Build context').first().json;\nconst saved = JSON.parse($input.first().json.data || '[]');\nconst idBy = {}; saved.forEach(function (r) { idBy[r.url] = r.id; });\nconst checked = $('Check links and authors').first().json.checked;\nconst pool = checked.filter(function (c) { return c.ok && idBy[c.url]; }).map(function (c) { return { id: idBy[c.url], author: c.author_name, title: c.title, url: c.url, date: String(c.published_at || '').slice(0, 10), kind: c.kind, excerpt: c.excerpt }; });\nconst st = { settings: S, pool: pool, past: C.past,\n  report: checked.map(function (c) { return { url: c.url, author: c.author_name, title: c.title, ok: c.ok, status: c.link_status, author_on_page: c.author_on_page, kind: c.kind }; }),\n  runs: $('Web search (Gemini Flash)').all().map(function (i) { return cost('web_search', i.json); }), attempt: 1 };\nconst sys = C.rules + '\\n\\nYou are the research lead. Plan this post using only AUTHOR\\'S NOTE, the verified sources and the lists below.';\nlet ask2 = '';\nif (S.post_type === 'learning') {\n  ask2 = 'Pick: up to 2 PERSON sources that really are about ' + S.person + ' (same person the author describes; skip any page about someone else with the same name); 2 to 4 VOICE sources by different people whose idea truly matches the author\\'s learning (one per author); exactly one core value from CORE VALUES (exact name) that this learning strengthens; up to 2 PAST POSTS that truly connect (or none). Return JSON only: {\"person_ids\": [\"source ids\"], \"person_found\": true|false, \"voice_ids\": [\"source ids\"], \"core_value\": \"exact name\", \"value_why\": \"one sentence\", \"history_keys\": [\"P keys\"], \"angle\": \"...\", \"hook\": \"the opening hook idea, from the author\\'s note\", \"outline\": [\"...\"], \"check\": [\"anything in the author\\'s note that is unclear or that you could not confirm\"]}';\n} else {\n  ask2 = 'Pick: 1 or 2 BOOK sources that really are about this book by this author; the book facts that those excerpts state (leave a field empty if no excerpt states it); optionally one core value from CORE VALUES (exact name) only if it fits naturally; up to 2 PAST POSTS that truly connect (or none). Return JSON only: {\"book_ids\": [\"source ids\"], \"book\": {\"title\": \"\", \"author\": \"\", \"year\": \"\", \"publisher\": \"\"}, \"core_value\": \"exact name or empty\", \"value_why\": \"\", \"history_keys\": [\"P keys\"], \"angle\": \"...\", \"hook\": \"the opening hook idea, from the author\\'s own review\", \"outline\": [\"follow the author\\'s own order\"], \"check\": [\"anything in the author\\'s review that is unclear or that you could not confirm\"]}';\n}\nconst user = 'POST TYPE: ' + S.post_type + '\\n' + (S.post_type === 'learning' ? 'PERSON: ' + S.person : 'BOOK: ' + S.book + (S.author ? ' by ' + S.author : '')) +\n  '\\n\\nAUTHOR\\'S NOTE (their own words):\\n' + S.input +\n  '\\n\\nVERIFIED SOURCES (every link was opened and checked):\\n' + (srcBlock(pool, 1500) || '(none found)') +\n  '\\n\\n' + C.core_values + '\\n\\nPAST POSTS (the author\\'s own earlier posts):\\n' + pastBlock(C.past) + '\\n\\n' + ask2;\nreturn [{ json: { state: st, req: ask(M.research, sys, user, { response_format: { type: 'json_object' } }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a01cb8dc-aff8-4a09-baca-2a5aa20644d9",
+      "name": "Researcher (Gemini 4 Hydrogen)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3080,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ max_tokens: 20000 }, $json.req)) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "0d79f178-3c23-41dd-9dae-49679f589e54",
+      "name": "Read research",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        300
+      ],
+      "parameters": {
+        "jsCode": "function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nconst st = $('Ask researcher').first().json.state; const r = $input.first().json; const S = st.settings;\nst.runs.push(cost('researcher', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = { check: ['The researcher answer could not be read: ' + e.message] }; }\nconst byId = {}; st.pool.forEach(function (p) { byId[p.id] = p; });\nconst used = {};\nconst keep = function (ids, kind, max) { return (ids || []).filter(function (x) { const p = byId[x]; if (!p || (kind && p.kind !== kind)) return false; const who = String(p.author || '').toLowerCase().trim() + '|' + p.kind; if (kind === 'voice' && used[who]) return false; used[who] = 1; return true; }).slice(0, max); };\nconst person = keep(d.person_ids, 'person', 2), voices = keep(d.voice_ids, 'voice', 4), books = keep(d.book_ids, 'book', 2);\nconst refs = st.pool.filter(function (p) { return p.kind === 'reference'; }).map(function (p) { return p.id; });\nconst keys = {}; st.past.forEach(function (p) { keys[p.key] = p; });\nd.history_keys = (d.history_keys || []).filter(function (k) { return keys[k]; }).slice(0, 2);\nd.picks = person.concat(voices, books, refs);\nd.person_ids = person; d.voice_ids = voices; d.book_ids = books;\nst.research = d;\nreturn [{ json: { state: st } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "0d2be05f-0349-4fbb-b41a-85741f302596",
+      "name": "Ask writer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + String(p.kind || '').toUpperCase() + ' source | ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction pastBlock(list) { return list.map(function (p) { return '[[P:' + p.key + ']] ' + String(p.date || '').slice(0, 10) + ' | ' + p.title + ' | ' + (p.category || '') + ' | ' + p.url + ' | ' + String(p.excerpt || '').replace(/\\s+/g, ' ').slice(0, 220); }).join('\\n'); }\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\nconst C = $('Build context').first().json;\nconst st = $json.state; const d = st.research; const S = st.settings;\nconst picked = st.pool.filter(function (p) { return d.picks.indexOf(p.id) >= 0; });\nconst hist = st.past.filter(function (p) { return d.history_keys.indexOf(p.key) >= 0; });\nconst head = S.post_type === 'learning' ? 'PERSON AUTHOR THANKS: ' + S.person + (d.person_ids.length ? '' : ' (no verified public page found: say only what the author wrote about them)') + '\\nCORE VALUE TO USE: ' + (d.core_value || '(pick one from CORE VALUES)') + (d.value_why ? ' (' + d.value_why + ')' : '')\n  : 'BOOK: ' + S.book + (S.author ? ' by ' + S.author : '') + '\\nVERIFIED BOOK FACTS: ' + JSON.stringify(d.book || {}) + (d.book_ids.length ? '' : ' (no book page verified: do not state year or publisher)') + '\\nCORE VALUE (optional): ' + (d.core_value || '(none)');\nconst user = head + '\\nANGLE: ' + (d.angle || '') + '\\nHOOK IDEA: ' + (d.hook || '') + '\\nOUTLINE:\\n- ' + (d.outline || []).join('\\n- ') +\n  '\\n\\nAUTHOR\\'S NOTE (their own words; the heart of this post):\\n' + S.input +\n  '\\n\\nSOURCES (cite with the exact [[S:id]] tag):\\n' + (srcBlock(picked, 5000) || '(none)') +\n  '\\n\\nPAST POSTS you may link (tag with the exact [[P:key]]):\\n' + (pastBlock(hist) || '(none)') +\n  '\\n\\n' + C.core_values + '\\n\\n' + C.memory + '\\n\\n' + C.profile + '\\n\\nWrite the post now. ' + WRITER_OUT;\nreturn [{ json: { state: st, req: ask(M.opus, C.rules, user, { reasoning: { effort: 'medium' }, max_tokens: 16000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a6d02f02-57a1-45d6-9dde-aeabdf7acbdf",
+      "name": "Writer (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3740,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "70fe47b5-9491-42ba-8b2b-13625547dbb9",
+      "name": "Check citations, ask fact-checker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction ptagsOf(md) { const out = []; String(md || '').replace(/\\[\\[P:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + String(p.kind || '').toUpperCase() + ' source | ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction pastBlock(list) { return list.map(function (p) { return '[[P:' + p.key + ']] ' + String(p.date || '').slice(0, 10) + ' | ' + p.title + ' | ' + (p.category || '') + ' | ' + p.url + ' | ' + String(p.excerpt || '').replace(/\\s+/g, ' ').slice(0, 220); }).join('\\n'); }\nconst WRITER_NODE = 'Ask writer';\n// Used twice: after the writer (WRITER_NODE='Ask writer') and after the fix (WRITER_NODE='Ask writer to fix').\nconst C = $('Build context').first().json;\nconst st = $(WRITER_NODE).first().json.state; const r = $input.first().json; const S = st.settings;\nst.runs.push(cost(WRITER_NODE === 'Ask writer' ? 'writer' : 'writer_fix', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = { title: '', body_md: '' }; }\nst.draft = { title: String(d.title || '').trim(), body_md: String(d.body_md || '').trim() };\nconst ids = st.pool.map(function (p) { return p.id; });\nconst keys = st.past.map(function (p) { return p.key; });\nconst tags = tagsOf(st.draft.body_md), ptags = ptagsOf(st.draft.body_md);\nconst bad = tags.filter(function (t) { return ids.indexOf(t) < 0; }).concat(ptags.filter(function (t) { return keys.indexOf(t) < 0; }));\nst.cited = [...new Set(tags.filter(function (t) { return ids.indexOf(t) >= 0; }))];\nst.history = [...new Set(ptags.filter(function (t) { return keys.indexOf(t) >= 0; }))];\nconst cited = st.pool.filter(function (p) { return st.cited.indexOf(p.id) >= 0; });\nconst voicesCited = cited.filter(function (p) { return p.kind === 'voice'; }).length;\nst.cite_problems = [];\nif (bad.length) st.cite_problems.push('Unknown tags ' + bad.join(', ') + '. Use only the ids and keys given.');\nif (S.post_type === 'learning' && st.research.voice_ids.length && !voicesCited) st.cite_problems.push('Cite at least one VOICE source with its [[S:id]] tag: who else in the wider world sees it the same way.');\nif (S.post_type === 'book_review' && st.research.book_ids.length && !cited.some(function (p) { return p.kind === 'book'; })) st.cite_problems.push('Cite the BOOK source with its [[S:id]] tag where the book details are given.');\nif (!st.draft.title || st.draft.body_md.length < 600) st.cite_problems.push('The draft is missing a title or is too short.');\nconst hist = st.past.filter(function (p) { return st.history.indexOf(p.key) >= 0; });\nconst sys = 'You are a strict fact-checker for a personal blog post. Check the draft ONLY against: AUTHOR\\'S NOTE (their own words, the main support for anything about their experience and what they say about the person or book), the SOURCE excerpts, the PAST POSTS excerpts and the AUTHOR PROFILE. Outside knowledge never counts as support. For every sentence with a [[S:id]] tag confirm the excerpt for that id supports it, any person named in that sentence is that source author or the person/book author the excerpt is about, and quoted words appear word for word in the excerpt or in AUTHOR\\'S NOTE. For every [[P:key]] sentence confirm it only says what that past post title or excerpt says. Flag any specific fact, number, date, quote, place, event, job title or detail about the person, the book or the author that none of these support (first-person opinions and feelings framed as the author\\'s own are fine). Flag invented dialogue. Flag any mention of unannounced deals, bids, partners or ventures. Flag negative, abusive or defamatory wording. Return JSON only: {\"pass\": true|false, \"problems\": [{\"quote\": \"...\", \"issue\": \"...\", \"fix\": \"...\"}], \"notes\": [\"minor style notes\"], \"claims\": [{\"source_id\": \"...\", \"claim\": \"short summary of what the draft says this source says\", \"supported\": true|false}]}. pass=false if problems is not empty.';\nconst user = 'DRAFT TITLE: ' + st.draft.title + '\\n\\nDRAFT:\\n' + st.draft.body_md + '\\n\\nAUTHOR\\'S NOTE:\\n' + S.input + '\\n\\nSOURCES:\\n' + (srcBlock(cited, 6000) || '(none)') + '\\n\\nPAST POSTS:\\n' + (pastBlock(hist) || '(none)') + '\\n\\n' + C.profile + '\\n\\n' + C.core_values;\nreturn [{ json: { state: st, req: ask(M.fact, sys, user, { response_format: { type: 'json_object' }, max_tokens: 20000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a711be3b-e3c0-418a-9f49-149a253b5b66",
+      "name": "Fact-checker (Gemini 3.1 Pro)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4180,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "edf99f52-a8c2-4639-8feb-1843f4d4acf2",
+      "name": "Read fact-check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        300
+      ],
+      "parameters": {
+        "jsCode": "function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nconst CHECK_NODE = 'Check citations, ask fact-checker';\nconst st = $(CHECK_NODE).first().json.state; const r = $input.first().json;\nst.runs.push(cost('fact_checker', r));\nlet fc = {}; try { fc = parseJ(answer(r)); } catch (e) { fc = { pass: false, problems: [{ issue: 'Fact-checker answer could not be read: ' + e.message }] }; }\nst.fc = fc;\nst.problems = st.cite_problems.concat((fc.problems || []).map(function (p) { return (p.quote ? '\"' + p.quote + '\": ' : '') + (p.issue || '') + (p.fix ? ' Fix: ' + p.fix : ''); }));\nst.passed = fc.pass === true && st.problems.length === 0;\nreturn [{ json: { state: st, passed: st.passed } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "f97318b4-3ac1-4010-b9f5-df4ce3d16ad2",
+      "name": "Passed fact-check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4620,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.passed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "41d1bc32-25c6-4d8a-86f2-3591900a73f1",
+      "name": "Ask tone editor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\nconst C = $('Build context').first().json;\nconst st = $json.state; const S = st.settings;\nconst sys = C.rules + '\\n\\n' + C.profile + '\\n\\nYou are the tone editor for this ' + (S.post_type === 'learning' ? 'personal learning' : 'book review') + ' post. Make it warm, sincere and readable on LinkedIn, in the author\\'s own first-person voice, grateful and never preachy. Remove every banned word, phrase and dash (rule 10). Keep the hook strong. ' + (S.post_type === 'book_review' ? 'Keep the author\\'s own wording and opinions; only smooth the flow. ' : '') + 'Do not add any new facts, names, numbers, quotes or events. Keep every [[S:id]] and [[P:key]] tag exactly as written and next to the same statement. ' + WRITER_OUT;\nreturn [{ json: { state: st, req: ask(M.opus, sys, st.draft.title + '\\n\\n' + st.draft.body_md, { reasoning: { effort: 'medium' }, max_tokens: 16000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "notes": "Since 2026-12-21 no tone model call: tone duties live in the humanizer pass (cost cut).",
+      "notesInFlow": true
+    },
+    {
+      "id": "4762ec1b-b3b7-450b-8c2e-1c8a95794bed",
+      "name": "Read tone, ask LinkedIn adapter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction ptagsOf(md) { const out = []; String(md || '').replace(/\\[\\[P:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nconst C = $('Build context').first().json;\nconst st = $('Ask tone editor').first().json.state; const r = $input.first().json; const S = st.settings;\n// Tone editing now happens in the final humanizer pass (2026-12-21 cost cut); no separate tone model call.\nif (r && r.choices) st.runs.push(cost('tone', r));\nlet d = null; try { d = parseJ(answer(r)); } catch (e) { d = null; }\nconst sig = function (md) { return [...new Set(tagsOf(md))].sort().join(',') + '|' + [...new Set(ptagsOf(md))].sort().join(','); };\nif (d && d.body_md && sig(d.body_md) === sig(st.draft.body_md)) { st.draft = { title: String(d.title || st.draft.title).trim(), body_md: String(d.body_md).trim() }; st.tone_note = 'Tone polish applied.'; }\nelse { st.tone_note = (r && r.choices) ? 'Tone polish skipped (it changed the citations), the fact-checked draft is used as is.' : ''; }\nconst cited = st.pool.filter(function (p) { return st.cited.indexOf(p.id) >= 0; });\nconst HASH = S.post_type === 'learning'\n  ? 'HASHTAGS: give 3 to 5 hashtags for leaders and CHROs reading a personal leadership lesson. Mix one or two broad tags (for example #Leadership, #LeadershipDevelopment, #CEO, #CHRO, #FutureOfWork) with one to three tags for this learning (for example #Gratitude, #LifelongLearning, #Mentorship, #GrowthMindset, #EmotionalIntelligence). CamelCase. Never #my company, never a person name, never invented tags.'\n  : 'HASHTAGS: give 3 to 5 hashtags for leaders and CHROs reading a book review. Include #BookReview or #LeadershipBooks, plus one or two broad tags (for example #Leadership, #CHRO, #FutureOfWork) and one or two tags for the book\\'s theme. CamelCase. Never #my company, never a person name or book title, never invented tags.';\nconst sys = C.rules + '\\n\\n' + C.profile + '\\n\\nTASK 1: Write the LinkedIn post version of this ' + (S.post_type === 'learning' ? 'personal learning post' : 'book review') + ' for the author to post themselves. 150 to 260 words, first person, warm and sincere, paragraphs of 1 to 2 lines. Open with a scroll-stopping first line taken from the article (never a question opener). Keep the gratitude. ' + (S.post_type === 'learning' ? 'Name the person they thanks at most twice and include the core value by name. ' : 'Name the book and its author early; the author at most twice. ') + 'Any other cited person only once, with the full name exactly as given in CITED SOURCES, followed by their [[S:id]] tag. No facts beyond the article. No emojis. End with a question that invites readers to share their own. Do NOT put hashtags in linkedin_text.\\n\\n' + HASH +\n  '\\n\\nTASK 2: List every statement in the article that the author should double-check before approving: anything said about ' + (S.post_type === 'learning' ? 'the person' : 'the book or its author') + ' that came from a web source, every line that links to one of their past posts, and anything you think they may remember differently. Short, plain bullets.\\n\\nReturn JSON only: {\"linkedin_text\": \"...\", \"hashtags\": [\"#Leadership\", \"...\"], \"check_facts\": [\"...\"]}';\nconst user = 'ARTICLE:\\n' + st.draft.title + '\\n\\n' + st.draft.body_md + '\\n\\nCITED SOURCES:\\n' + cited.map(function (p) { return '[[S:' + p.id + ']] ' + p.kind + ' | ' + p.author + ' | ' + p.title; }).join('\\n');\nreturn [{ json: { state: st, req: ask(M.opus, sys, user, { reasoning: { effort: 'low' }, max_tokens: 8000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "f9ec2c9a-12d7-49c4-8f9b-56c135dafd2d",
+      "name": "LinkedIn adapter (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5500,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "43e6cb0b-4ee6-4ed3-81d1-b59a05514bf8",
+      "name": "Read LinkedIn, ask vision tracker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nconst st = $('Read humanizer').first().json.state; const r = $input.first().json; const S = st.settings;\nst.runs.push(cost('linkedin', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = {}; }\nconst ids = st.pool.map(function (p) { return p.id; });\nlet li = String(d.linkedin_text || '').trim();\nli = li.replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { return ids.indexOf(id.trim()) >= 0 ? m : ''; }).replace(/\\s*\\[\\[P:[^\\]]+\\]\\]/g, '');\nli = li.replace(/(\\n\\s*(#[A-Za-z][A-Za-z0-9_]*\\s*)+)+\\s*$/, '').trim();\nst.linkedin = li;\nconst hs = (Array.isArray(d.hashtags) ? d.hashtags : []).map(function (h) { return '#' + String(h || '').replace(/^#+/, '').replace(/[^A-Za-z0-9_]/g, ''); }).filter(function (h) { return h.length > 2 && !/yourcompany/i.test(h); });\nst.hashtags = [...new Set(hs)].slice(0, 5);\n(S.post_type === 'learning' ? ['#Leadership', '#Gratitude', '#CHRO'] : ['#BookReview', '#Leadership', '#CHRO']).forEach(function (h) { if (st.hashtags.length < 3 && st.hashtags.indexOf(h) < 0) st.hashtags.push(h); });\nst.check_facts = (Array.isArray(d.check_facts) ? d.check_facts : []).map(String).filter(Boolean).slice(0, 10);\nconst sys = 'List the author\\'s own forward-looking predictions in this post: statements in their voice about what will happen in the future of work, leadership or AI. Do not include anything attributed to a source, and do not include personal intentions (like \"I will read more\"). At most 3, each one short sentence. Often there are none. Return JSON only: {\"predictions\": [{\"claim\": \"...\"}]}';\nreturn [{ json: { state: st, req: ask(M.flash, sys, st.draft.title + '\\n\\n' + st.draft.body_md, { response_format: { type: 'json_object' } }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "ba598565-85c6-472d-91df-3a996b383dd1",
+      "name": "Vision tracker (Gemini Flash)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5940,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "b58d6251-951b-442a-82c0-a19c988c3305",
+      "name": "Assemble draft and email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6160,
+        300
+      ],
+      "parameters": {
+        "jsCode": "function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction render(md, pool, past, style) { const by = {}; pool.forEach(function (p) { by[p.id] = p; }); const pk = {}; past.forEach(function (p) { pk[p.key] = p; });\n  md = String(md || '').replace(/\\[([^\\[\\]]+)\\]\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, t, id) { const p = by[id.trim()]; if (!p) return t; return style === 'li' ? t + ' [[S:' + id.trim() + ']]' : '[' + t + '](' + p.url + ')'; });\n  let out = String(md).replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = by[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  out = out.replace(/\\s*\\[\\[P:([^\\]]+)\\]\\]/g, function (m, k) { const p = pk[k.trim()]; if (!p) return ''; return style === 'li' ? '' : ' ([my earlier post](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1'); }\nfunction inline(s) { return esc(s).replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>').replace(/\\*([^*]+)\\*/g, '<i>$1</i>').replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g, '<a href=\"$2\">$1</a>'); }\nfunction mdHtml(md) { const out = []; let list = false;\n  String(md).split(/\\n/).forEach(function (l) { const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(t.slice(2)) + '</li>'); return; }\n    if (list) { out.push('</ul>'); list = false; }\n    if (!t) return; const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push('<h' + (h[1].length + 1) + '>' + inline(h[2]) + '</h' + (h[1].length + 1) + '>'); else out.push('<p>' + inline(t) + '</p>'); });\n  if (list) out.push('</ul>'); return out.join('\\n'); }\nfunction sourcesMd(pool, ids) { return pool.filter(function (p) { return ids.indexOf(p.id) >= 0; }).map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n'); }\nfunction reportHtml(st) { if (!st.report.length) return '<p>No web pages were found or checked.</p>'; return '<table style=\"border-collapse:collapse;font-size:12px\">' + st.report.map(function (c) { return '<tr><td style=\"padding:2px 6px\">' + (c.ok ? '&#10003;' : '&#10007;') + '</td><td style=\"padding:2px 6px\">' + esc(c.kind) + '</td><td style=\"padding:2px 6px\">' + esc(c.author) + '</td><td style=\"padding:2px 6px\"><a href=\"' + esc(c.url) + '\">' + esc(String(c.title).slice(0, 90)) + '</a></td><td style=\"padding:2px 6px;color:#666\">' + (c.ok ? 'verified' : (c.status >= 200 && c.status < 300 ? (c.author_on_page === false ? 'name not on page' : 'page too short') : 'did not load (' + c.status + ')')) + '</td></tr>'; }).join('') + '</table>'; }\nfunction totalCost(st) { return st.runs.reduce(function (a, r) { return a + Number(r.cost_usd || 0); }, 0).toFixed(4); }\n\nconst st = $('Read LinkedIn, ask vision tracker').first().json.state; const r = $input.first().json; const S = st.settings; const d0 = st.research;\nst.runs.push(cost('vision', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = {}; }\nst.new_predictions = (d.predictions || []).map(function (p) { return { claim: String(p.claim || '').trim() }; }).filter(function (p) { return p.claim; }).slice(0, 3);\nconst srcList = sourcesMd(st.pool, st.cited);\nconst web = render(st.draft.body_md, st.pool, st.past) + (srcList ? '\\n\\n## Sources\\n' + srcList : '');\nconst li = render(st.linkedin, st.pool, st.past, 'li');\nconst hist = st.past.filter(function (p) { return st.history.indexOf(p.key) >= 0; });\nconst label = S.post_type === 'learning' ? 'Personal learning' : 'Book review';\nconst notes = ((st.fc && st.fc.notes) || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('');\nconst box = 'border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:12px 0';\nconst found = S.post_type === 'learning'\n  ? '<p>About ' + esc(S.person) + ': ' + (d0.person_ids.length ? d0.person_ids.length + ' verified public page(s) used.' : '<b>no verified public page found</b>, so the post says only what you wrote about them.') + ' Similar voices cited: ' + st.pool.filter(function (p) { return p.kind === 'voice' && st.cited.indexOf(p.id) >= 0; }).length + '. Core value: <b>' + esc(d0.core_value || 'none picked') + '</b>.</p>'\n  : '<p>Book: ' + esc(S.book) + (S.author ? ' by ' + esc(S.author) : '') + '. ' + (d0.book_ids.length ? 'Book details verified on ' + d0.book_ids.length + ' page(s): ' + esc(JSON.stringify(d0.book || {})) : '<b>No book page could be verified</b>, so no year or publisher is stated.') + '</p>';\nconst checks = (st.check_facts || []).concat((d0.check || []).map(function (x) { return 'Research note: ' + x; }));\nconst checkBlock = '<div style=\"border:2px solid #4a7bd0;border-radius:6px;padding:12px 16px;margin:12px 0;background:#f4f8fe\"><h3 style=\"margin-top:0\">Check these facts</h3><p>Please confirm these before you approve. To fix one, reply <b>CHANGES:</b> and say what to change.</p><ul>' +\n  (checks.length ? checks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '<li>Nothing special to check.</li>') + '</ul>' +\n  (hist.length ? '<p><b>From your history</b> (lines that link to your earlier posts):</p><ul>' + hist.map(function (p) { return '<li><a href=\"' + esc(p.url) + '\">' + esc(p.title) + '</a> (' + esc(String(p.date || '').slice(0, 10)) + ')</li>'; }).join('') + '</ul>' : '') + '</div>';\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\">' +\n  '<p><b>' + label + ' draft #' + S.code + ' is ready for your approval.</b></p>' +\n  '<p>Reply to this email and keep the subject. Start your reply with one of:<br><b>APPROVE</b><br><b>CHANGES:</b> what to change<br><b>REJECT</b></p>' +\n  '<p style=\"color:#666\">After APPROVE you get 3 image options. It is published to LinkedIn and the Thoughts section of your website only after you reply PUBLISH to the final images email.</p>' +\n  '<p>Fact-check: passed' + (st.attempt === 2 ? ' on the second try' : ' first time') + '. ' + esc(st.tone_note) + '</p>' + found +\n  (notes ? '<p>Fact-checker notes:</p><ul>' + notes + '</ul>' : '') + checkBlock +\n  '<div style=\"' + box + '\"><h1 style=\"font-size:22px\">' + esc(st.draft.title) + '</h1>' + mdHtml(web) + '</div>' +\n  '<h3>LinkedIn version</h3><div style=\"' + box + ';white-space:pre-wrap\">' + esc(li) + '</div>' +\n  (st.new_predictions.length ? '<h3>Predictions logged for the Called it tracker</h3><ul>' + st.new_predictions.map(function (p) { return '<li>' + esc(p.claim) + '</li>'; }).join('') + '</ul>' : '') +\n  '<h3>Everything the researcher checked</h3>' + reportHtml(st) +\n  '<p style=\"color:#666\">Model cost for this draft: $' + totalCost(st) + '</p></div>';\nconst pkS = {}; st.past.forEach(function (p) { pkS[p.key] = p; });\nconst bodyStore = String(st.draft.body_md).replace(/\\s*\\[\\[P:([^\\]]+)\\]\\]/g, function (m, k) { const p = pkS[k.trim()]; return p ? ' ([my earlier post](' + p.url + '))' : ''; });\nconst liStore = String(st.linkedin || '').replace(/\\s*\\[\\[P:[^\\]]+\\]\\]/g, '');\nst.draft.body_md = bodyStore; st.linkedin = liStore;\nconst meta = { core_value: d0.core_value || null, person: S.person || null, book: S.post_type === 'book_review' ? Object.assign({ title: S.book, author: S.author }, d0.book || {}) : null, history: hist.map(function (p) { return { key: p.key, id: p.id, title: p.title, url: p.url }; }), check_facts: checks };\nreturn [{ json: { state: st, subject: '[Blog-Engine] ' + label + ' draft for approval #' + S.code + ': ' + st.draft.title, html: html,\n  article: { approval_code: S.code, status: 'awaiting_approval', urgent: false, title: st.draft.title, body_md: st.draft.body_md, linkedin_text: st.linkedin, post_type: S.post_type, input_text: S.input, subject: S.subject, meta: meta, wix_category: 'Thoughts', hashtags: st.hashtags || [] } } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "d6fb930a-6eb1-4217-908d-c245f8e44566",
+      "name": "Save article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        6380,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $json.article, (function () { try { const r = Number($('Called by intake').first().json.request_id); return r > 0 ? { request_id: r } : {}; } catch (e) { return {}; } })())) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "c7a318be-4ee1-41ef-9d6e-34822d844a1d",
+      "name": "Prepare rows to save",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6600,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const a = JSON.parse($input.first().json.data)[0];\nconst st = $('Assemble draft and email').first().json.state;\nconst claims = (st.fc && st.fc.claims) || [];\nreturn [{ json: {\n  article_id: a.id,\n  version: [{ article_id: a.id, version: 1, title: st.draft.title, body_md: st.draft.body_md, linkedin_text: st.linkedin, hashtags: st.hashtags || [], reason: 'First draft (' + st.settings.post_type + ')' }],\n  citations: st.cited.map(function (id) { const c = claims.find(function (x) { return x.source_id === id; }) || {}; return { article_id: a.id, source_item_id: id, claim: c.claim || '', verified: true, verified_at: new Date().toISOString() }; }),\n  predictions: st.new_predictions.map(function (p) { return { article_id: a.id, claim: p.claim, made_on: st.settings.today }; }),\n  runs: st.runs.map(function (r) { return Object.assign({ article_id: a.id }, r); })\n} }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "0cb16172-dbad-4e87-bc61-26ee67328d06",
+      "name": "Save version",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        6820,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($('Prepare rows to save').first().json.version) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_versions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "ed4d3c33-3156-4108-8c00-5a35ed1e6fef",
+      "name": "Save citations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        7040,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($('Prepare rows to save').first().json.citations) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/article_citations"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "2d8cdf96-240b-44fb-ac29-a0a0dd97c5c8",
+      "name": "Save predictions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        7260,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($('Prepare rows to save').first().json.predictions) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/predictions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "92dacb5e-a9ec-45f8-9dab-ceff7aa6a9f2",
+      "name": "Save model costs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        7480,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($('Prepare rows to save').first().json.runs) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/llm_runs"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "8fa0e69d-2cb8-4c5a-b31a-6c027dd0c333",
+      "name": "Pick approval email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7700,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const j = $('Assemble draft and email').first().json;\nconst st = j.state || {};\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nlet html = j.html;\nconst SRC = (function () { try { return JSON.parse($('Get sources').first().json.data || '[]'); } catch (e) { return []; } })();\nconst pn = function (n) { return String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(); };\nconst handleOf = function (a) { const k = pn(a).toLowerCase(); return SRC.find(function (x) { return pn(x.name).toLowerCase() === k && x.linkedin_handle; }) || null; };\nconst cited = (st.pool || []).filter(function (p) { return (st.cited || []).indexOf(p.id) >= 0 && p.kind !== 'reference'; });\nconst tags = st.hashtags || [];\nconst men = [], miss = [], done = {};\nconst open = '<h3>LinkedIn version</h3><div style=\"border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin:12px 0;white-space:pre-wrap\">';\nlet a = html.indexOf(open), b = a >= 0 ? html.indexOf('</div>', a + open.length) : -1;\nlet liBox = a >= 0 && b > a ? html.slice(a + open.length, b) : '';\ncited.forEach(function (p) {\n  const s = handleOf(p.author);\n  if (!s) { if (miss.indexOf(pn(p.author)) < 0) miss.push(pn(p.author)); return; }\n  if (done[s.linkedin_handle]) return; done[s.linkedin_handle] = 1;\n  const name = pn(s.name), url = s.linkedin_url || ('https://www.linkedin.com/in/' + s.linkedin_handle);\n  const k = liBox.indexOf(esc(name)); if (k >= 0) liBox = liBox.slice(0, k) + '@' + liBox.slice(k);\n  men.push({ name: name, url: url });\n});\nconst S = st.settings || {};\nif (S.person && !handleOf(S.person) && miss.indexOf(S.person) < 0) miss.unshift(S.person);\nif (tags.length) liBox = liBox + '\\n\\n' + esc(tags.join(' '));\na = html.indexOf(open); b = a >= 0 ? html.indexOf('</div>', a + open.length) : -1;\nif (a >= 0 && b > a) {\n  const extra = '<p style=\"color:#555\">People tagged on LinkedIn: ' + (men.length ? men.map(function (m) { return '<a href=\"' + esc(m.url) + '\">@' + esc(m.name) + '</a>'; }).join(', ') : 'none') + '</p>' +\n    (miss.length ? '<p style=\"color:#b06000\">Not tagged automatically: ' + esc(miss.join(', ')) + '. You can add the @tag by editing the post on LinkedIn after it goes live.</p>' : '');\n  html = html.slice(0, a) + (tags.length ? '<p style=\"color:#555\">Hashtags (website and LinkedIn): ' + esc(tags.join(' ')) + '</p>' : '') + open + liBox + '</div>' + extra + html.slice(b + 6);\n}\nreturn [{ json: { subject: ($('Settings').first().json.test ? '[TEST] ' : '') + j.subject, html: html } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "9b44b6f6-732d-4b56-835f-2b9eac6fd497",
+      "name": "Email draft for approval",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        7920,
+        300
+      ],
+      "parameters": {
+        "emailFormat": "html",
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "={{ $json.subject }}",
+        "toEmail": "you@example.com"
+      },
+      "webhookId": "52223444-f037-4d63-8d5d-375432ab824e",
+      "executeOnce": true
+    },
+    {
+      "id": "1bdcdcce-d0c1-4630-b462-1f1f0e7c95d7",
+      "name": "Ask writer to fix",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + String(p.kind || '').toUpperCase() + ' source | ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction pastBlock(list) { return list.map(function (p) { return '[[P:' + p.key + ']] ' + String(p.date || '').slice(0, 10) + ' | ' + p.title + ' | ' + (p.category || '') + ' | ' + p.url + ' | ' + String(p.excerpt || '').replace(/\\s+/g, ' ').slice(0, 220); }).join('\\n'); }\nconst WRITER_OUT = 'Return JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\"} where body_md is the article in Markdown without the title.';\nconst C = $('Build context').first().json;\nconst st = $json.state; st.attempt = 2; const S = st.settings;\nconst picked = st.pool.filter(function (p) { return st.research.picks.indexOf(p.id) >= 0; });\nconst hist = st.past.filter(function (p) { return st.research.history_keys.indexOf(p.key) >= 0; });\nconst user = 'Your draft failed the fact-check. Fix every problem below. Remove anything you cannot support from AUTHOR\\'S NOTE, the excerpts, the past posts or the AUTHOR PROFILE. Keep the same warmth and shape.\\n\\nPROBLEMS:\\n- ' + st.problems.join('\\n- ') +\n  '\\n\\nYOUR DRAFT:\\n' + st.draft.title + '\\n\\n' + st.draft.body_md + '\\n\\nAUTHOR\\'S NOTE:\\n' + S.input +\n  '\\n\\nSOURCES (cite with the exact [[S:id]] tag):\\n' + (srcBlock(picked, 5000) || '(none)') + '\\n\\nPAST POSTS (tag with [[P:key]]):\\n' + (pastBlock(hist) || '(none)') + '\\n\\n' + C.core_values + '\\n\\n' + C.profile + '\\n\\n' + WRITER_OUT;\nreturn [{ json: { state: st, req: ask(M.opus, C.rules, user, { reasoning: { effort: 'medium' }, max_tokens: 16000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b6fe4574-bfe6-43a9-af81-e3f01c50a26d",
+      "name": "Writer fix (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5060,
+        560
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "d2de9c32-46cc-4d9d-9b1e-68de4a0512a7",
+      "name": "Check citations, ask fact-checker 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const M = { research: 'google/gemini-4-hydrogen', fact: 'google/gemini-3.1-pro-preview', opus: 'anthropic/claude-opus-5.5', flash: 'google/gemini-3.8-flash' };\nfunction answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nfunction tagsOf(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction ptagsOf(md) { const out = []; String(md || '').replace(/\\[\\[P:([^\\]]+)\\]\\]/g, function (m, id) { out.push(id.trim()); return m; }); return out; }\nfunction srcBlock(list, n) { return list.map(function (p) { return '[[S:' + p.id + ']] ' + String(p.kind || '').toUpperCase() + ' source | ' + p.author + ' | ' + p.title + ' | ' + (p.date || 'no date') + ' | ' + p.url + '\\n' + String(p.excerpt || '').slice(0, n); }).join('\\n\\n'); }\nfunction pastBlock(list) { return list.map(function (p) { return '[[P:' + p.key + ']] ' + String(p.date || '').slice(0, 10) + ' | ' + p.title + ' | ' + (p.category || '') + ' | ' + p.url + ' | ' + String(p.excerpt || '').replace(/\\s+/g, ' ').slice(0, 220); }).join('\\n'); }\nconst WRITER_NODE = 'Ask writer to fix';\n// Used twice: after the writer (WRITER_NODE='Ask writer') and after the fix (WRITER_NODE='Ask writer to fix').\nconst C = $('Build context').first().json;\nconst st = $(WRITER_NODE).first().json.state; const r = $input.first().json; const S = st.settings;\nst.runs.push(cost(WRITER_NODE === 'Ask writer' ? 'writer' : 'writer_fix', r));\nlet d = {}; try { d = parseJ(answer(r)); } catch (e) { d = { title: '', body_md: '' }; }\nst.draft = { title: String(d.title || '').trim(), body_md: String(d.body_md || '').trim() };\nconst ids = st.pool.map(function (p) { return p.id; });\nconst keys = st.past.map(function (p) { return p.key; });\nconst tags = tagsOf(st.draft.body_md), ptags = ptagsOf(st.draft.body_md);\nconst bad = tags.filter(function (t) { return ids.indexOf(t) < 0; }).concat(ptags.filter(function (t) { return keys.indexOf(t) < 0; }));\nst.cited = [...new Set(tags.filter(function (t) { return ids.indexOf(t) >= 0; }))];\nst.history = [...new Set(ptags.filter(function (t) { return keys.indexOf(t) >= 0; }))];\nconst cited = st.pool.filter(function (p) { return st.cited.indexOf(p.id) >= 0; });\nconst voicesCited = cited.filter(function (p) { return p.kind === 'voice'; }).length;\nst.cite_problems = [];\nif (bad.length) st.cite_problems.push('Unknown tags ' + bad.join(', ') + '. Use only the ids and keys given.');\nif (S.post_type === 'learning' && st.research.voice_ids.length && !voicesCited) st.cite_problems.push('Cite at least one VOICE source with its [[S:id]] tag: who else in the wider world sees it the same way.');\nif (S.post_type === 'book_review' && st.research.book_ids.length && !cited.some(function (p) { return p.kind === 'book'; })) st.cite_problems.push('Cite the BOOK source with its [[S:id]] tag where the book details are given.');\nif (!st.draft.title || st.draft.body_md.length < 600) st.cite_problems.push('The draft is missing a title or is too short.');\nconst hist = st.past.filter(function (p) { return st.history.indexOf(p.key) >= 0; });\nconst sys = 'You are a strict fact-checker for a personal blog post. Check the draft ONLY against: AUTHOR\\'S NOTE (their own words, the main support for anything about their experience and what they say about the person or book), the SOURCE excerpts, the PAST POSTS excerpts and the AUTHOR PROFILE. Outside knowledge never counts as support. For every sentence with a [[S:id]] tag confirm the excerpt for that id supports it, any person named in that sentence is that source author or the person/book author the excerpt is about, and quoted words appear word for word in the excerpt or in AUTHOR\\'S NOTE. For every [[P:key]] sentence confirm it only says what that past post title or excerpt says. Flag any specific fact, number, date, quote, place, event, job title or detail about the person, the book or the author that none of these support (first-person opinions and feelings framed as the author\\'s own are fine). Flag invented dialogue. Flag any mention of unannounced deals, bids, partners or ventures. Flag negative, abusive or defamatory wording. Return JSON only: {\"pass\": true|false, \"problems\": [{\"quote\": \"...\", \"issue\": \"...\", \"fix\": \"...\"}], \"notes\": [\"minor style notes\"], \"claims\": [{\"source_id\": \"...\", \"claim\": \"short summary of what the draft says this source says\", \"supported\": true|false}]}. pass=false if problems is not empty.';\nconst user = 'DRAFT TITLE: ' + st.draft.title + '\\n\\nDRAFT:\\n' + st.draft.body_md + '\\n\\nAUTHOR\\'S NOTE:\\n' + S.input + '\\n\\nSOURCES:\\n' + (srcBlock(cited, 6000) || '(none)') + '\\n\\nPAST POSTS:\\n' + (pastBlock(hist) || '(none)') + '\\n\\n' + C.profile + '\\n\\n' + C.core_values;\nreturn [{ json: { state: st, req: ask(M.fact, sys, user, { response_format: { type: 'json_object' }, max_tokens: 20000 }) } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "29301d07-f3e1-47b0-8501-98021ac2e5d2",
+      "name": "Fact-checker 2 (Gemini Flash)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        5500,
+        560
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $json.req, { model: 'google/gemini-3.8-flash' })) }}",
+        "method": "POST",
+        "nodeCredentialType": "openRouterApi",
+        "options": {
+          "timeout": 600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "id": "cfaae043-8830-481e-88ec-51da1fec9da5",
+      "name": "Read fact-check 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        560
+      ],
+      "parameters": {
+        "jsCode": "function answer(r) { const c = r && r.choices && r.choices[0] && r.choices[0].message; if (!c) throw new Error('Model gave no answer: ' + JSON.stringify(r).slice(0, 400)); return String(c.content || ''); }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) throw new Error('No JSON in model answer: ' + t.slice(0, 300)); return JSON.parse(t.slice(s, e + 1)); }\nfunction cost(agent, r) { const u = (r && r.usage) || {}; return { agent: agent, model: (r && r.model) || '', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) }; }\nfunction ask(model, system, user, extra) { return Object.assign({ model: model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], usage: { include: true } }, extra || {}); }\nconst CHECK_NODE = 'Check citations, ask fact-checker 2';\nconst st = $(CHECK_NODE).first().json.state; const r = $input.first().json;\nst.runs.push(cost('fact_checker', r));\nlet fc = {}; try { fc = parseJ(answer(r)); } catch (e) { fc = { pass: false, problems: [{ issue: 'Fact-checker answer could not be read: ' + e.message }] }; }\nst.fc = fc;\nst.problems = st.cite_problems.concat((fc.problems || []).map(function (p) { return (p.quote ? '\"' + p.quote + '\": ' : '') + (p.issue || '') + (p.fix ? ' Fix: ' + p.fix : ''); }));\nst.passed = fc.pass === true && st.problems.length === 0;\nreturn [{ json: { state: st, passed: st.passed } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "394adb02-3122-4291-be42-e9b780dd5b7a",
+      "name": "Passed second fact-check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5940,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.passed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "07c7c25e-8295-4053-afca-d11c7e7ba7b5",
+      "name": "Write blocked report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6160,
+        760
+      ],
+      "parameters": {
+        "jsCode": "\nfunction esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst st = $('Read fact-check 2').first().json.state; const S = st.settings;\nconst label = S.post_type === 'learning' ? 'Personal learning' : 'Book review';\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\"><p><b>' + label + ' draft #' + S.code + ' did not pass the fact-check twice, so it was not sent for approval.</b></p>' +\n  '<p>What the fact-checker still flagged:</p><ul>' + st.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +\n  '<p>You can reply <b>CHANGES:</b> with corrections or more detail and I will revise and re-check it, or send the ' + (S.post_type === 'learning' ? 'LEARNING' : 'BOOK') + ' email again with more detail.</p>' +\n  '<h3>The blocked draft</h3><div style=\"border:1px solid #ddd;border-radius:6px;padding:12px 16px\"><h2>' + esc(st.draft.title) + '</h2><pre style=\"white-space:pre-wrap;font-family:inherit\">' + esc(st.draft.body_md.replace(/\\s*\\[\\[(S|P):[^\\]]+\\]\\]/g, '')) + '</pre></div></div>';\nreturn [{ json: { subject: '[Blog-Engine] ' + label + ' draft #' + S.code + ' blocked by fact-check: ' + st.draft.title, html: html,\n  article: { approval_code: S.code, status: 'failed_verification', urgent: false, title: st.draft.title || S.subject, body_md: st.draft.body_md, linkedin_text: '', post_type: S.post_type, input_text: S.input, subject: S.subject, meta: { problems: st.problems }, wix_category: 'Thoughts' } } }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "af855762-2ad8-4cea-9d5f-f07079f0ee6b",
+      "name": "Save blocked article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        6380,
+        760
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($('Write blocked report').first().json.article) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/articles"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true
+    },
+    {
+      "id": "330b6732-11e8-466e-aafe-9235ee01040f",
+      "name": "Pick blocked email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6600,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const j = $('Write blocked report').first().json;\nreturn [{ json: { subject: ($('Settings').first().json.test ? '[TEST] ' : '') + j.subject, html: j.html } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "58d790ac-add2-4e39-8b5f-11a1d92c8723",
+      "name": "Email blocked report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        6820,
+        760
+      ],
+      "parameters": {
+        "emailFormat": "html",
+        "fromEmail": "Blog Engine <blog-bot@example.com>",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "={{ $json.subject }}",
+        "toEmail": "you@example.com"
+      },
+      "webhookId": "b863a645-e113-4a4c-ba5f-567e21a49fbb",
+      "executeOnce": true
+    },
+    {
+      "id": "ea638ae7-0d9a-44b9-9754-324bf6e9a36f",
+      "name": "Humanize final text",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5500,
+        120
+      ],
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Blog-Engine · 11 Final editor (humanizer + compelling check)"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "title",
+              "id": "title",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "body_md",
+              "id": "body_md",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "linkedin_text",
+              "id": "linkedin_text",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "post_type",
+              "id": "post_type",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "rules",
+              "id": "rules",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "body_md": "={{ $('Read tone, ask LinkedIn adapter').first().json.state.draft.body_md }}",
+            "linkedin_text": "={{ (() => { try { const t = String($('LinkedIn adapter (Opus 5.5)').first().json.choices[0].message.content || ''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)).linkedin_text || ''; } catch (e) { return ''; } })() }}",
+            "post_type": "={{ $('Read tone, ask LinkedIn adapter').first().json.state.settings.post_type }}",
+            "rules": "={{ $('Build context').first().json.rules }}",
+            "title": "={{ $('Read tone, ask LinkedIn adapter').first().json.state.draft.title }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "76006a61-b185-4765-af2c-5988e7ff3733",
+      "name": "Read humanizer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Humanizer result: humanized article goes into state, humanized LinkedIn text into the adapter answer. Original kept if the guard rejected it.\nconst st = JSON.parse(JSON.stringify($('Read tone, ask LinkedIn adapter').first().json.state));\nconst r = JSON.parse(JSON.stringify($('LinkedIn adapter (Opus 5.5)').first().json));\nconst h = $input.first().json || {};\nif (h.run) st.runs.push(h.run);\nif (h.body_ok) st.draft = { title: String(h.title || st.draft.title), body_md: String(h.body_md) };\nlet d = null; try { const t = String(r.choices[0].message.content || ''); d = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { d = null; }\nif (h.li_ok && d) { d.linkedin_text = String(h.linkedin_text); r.choices[0].message.content = JSON.stringify(d); }\nst.humanizer_note = String(h.note || 'Humanizer did not run, the draft is unchanged.');\nst.tone_note = (st.tone_note ? st.tone_note + ' ' : '') + st.humanizer_note;\nreturn [{ json: Object.assign({}, r, { state: st }) }];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Called by intake": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get memory": {
+      "main": [
+        [
+          {
+            "node": "Get past posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get past posts": {
+      "main": [
+        [
+          {
+            "node": "Get recent articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get recent articles": {
+      "main": [
+        [
+          {
+            "node": "Get sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sources": {
+      "main": [
+        [
+          {
+            "node": "Build context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build context": {
+      "main": [
+        [
+          {
+            "node": "Plan web search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan web search": {
+      "main": [
+        [
+          {
+            "node": "Web search (Gemini Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web search (Gemini Flash)": {
+      "main": [
+        [
+          {
+            "node": "Collect pages to check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect pages to check": {
+      "main": [
+        [
+          {
+            "node": "Open each page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open each page": {
+      "main": [
+        [
+          {
+            "node": "Check links and authors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check links and authors": {
+      "main": [
+        [
+          {
+            "node": "Save checked links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save checked links": {
+      "main": [
+        [
+          {
+            "node": "Ask researcher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask researcher": {
+      "main": [
+        [
+          {
+            "node": "Researcher (Gemini 4 Hydrogen)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Researcher (Gemini 4 Hydrogen)": {
+      "main": [
+        [
+          {
+            "node": "Read research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read research": {
+      "main": [
+        [
+          {
+            "node": "Ask writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask writer": {
+      "main": [
+        [
+          {
+            "node": "Writer (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Check citations, ask fact-checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check citations, ask fact-checker": {
+      "main": [
+        [
+          {
+            "node": "Fact-checker (Gemini 3.1 Pro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fact-checker (Gemini 3.1 Pro)": {
+      "main": [
+        [
+          {
+            "node": "Read fact-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fact-check": {
+      "main": [
+        [
+          {
+            "node": "Passed fact-check?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test call (keep disabled)": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed fact-check?": {
+      "main": [
+        [
+          {
+            "node": "Ask tone editor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask writer to fix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read tone, ask LinkedIn adapter": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn adapter (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read LinkedIn, ask vision tracker": {
+      "main": [
+        [
+          {
+            "node": "Vision tracker (Gemini Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision tracker (Gemini Flash)": {
+      "main": [
+        [
+          {
+            "node": "Assemble draft and email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble draft and email": {
+      "main": [
+        [
+          {
+            "node": "Save article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save article": {
+      "main": [
+        [
+          {
+            "node": "Prepare rows to save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare rows to save": {
+      "main": [
+        [
+          {
+            "node": "Save version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save version": {
+      "main": [
+        [
+          {
+            "node": "Save citations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save citations": {
+      "main": [
+        [
+          {
+            "node": "Save predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save predictions": {
+      "main": [
+        [
+          {
+            "node": "Save model costs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save model costs": {
+      "main": [
+        [
+          {
+            "node": "Pick approval email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick approval email": {
+      "main": [
+        [
+          {
+            "node": "Email draft for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask writer to fix": {
+      "main": [
+        [
+          {
+            "node": "Writer fix (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer fix (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Check citations, ask fact-checker 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check citations, ask fact-checker 2": {
+      "main": [
+        [
+          {
+            "node": "Fact-checker 2 (Gemini Flash)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fact-check 2": {
+      "main": [
+        [
+          {
+            "node": "Passed second fact-check?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed second fact-check?": {
+      "main": [
+        [
+          {
+            "node": "Ask tone editor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write blocked report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write blocked report": {
+      "main": [
+        [
+          {
+            "node": "Save blocked article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save blocked article": {
+      "main": [
+        [
+          {
+            "node": "Pick blocked email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick blocked email": {
+      "main": [
+        [
+          {
+            "node": "Email blocked report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn adapter (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Humanize final text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Humanize final text": {
+      "main": [
+        [
+          {
+            "node": "Read humanizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read humanizer": {
+      "main": [
+        [
+          {
+            "node": "Read LinkedIn, ask vision tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask tone editor": {
+      "main": [
+        [
+          {
+            "node": "Read tone, ask LinkedIn adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fact-checker 2 (Gemini Flash)": {
+      "main": [
+        [
+          {
+            "node": "Read fact-check 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveManualExecutions": true,
+    "executionTimeout": 3600,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}

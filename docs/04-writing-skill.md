@@ -92,13 +92,42 @@ Also avoid: tapestry, nuanced, catalyst, seamless, pivotal, transformative, test
 | Researcher | Theme, angle, hook, 3 to 6 picks, matching thoughts, "called it" matches |
 | Writer | Article in your voice with citation tags |
 | Fact-checker | Different model family; checks every claim against the excerpts |
-| Tone editor | Polishes rhythm and the anti-AI rules without touching citations |
+| Final editor (workflow 11) | One Opus pass on the finished article and LinkedIn post: tone edit, humanizer (removes signs of AI writing) and the 10-point compelling check with a score out of 10. Guarded in code: tags, quotes and numbers cannot change |
 | LinkedIn adapter | Post, hashtags, and 2 or 3 "Your view" suggestions with starter sentences |
 | Vision tracker | Logs your predictions for later "called it" posts |
 | Judge (optional add-on) | A separate model scores the draft out of 10 against this page; below 8 goes back to the writer, at most twice |
 
+## Humanizer
+
+The final editor scans for the patterns listed in Wikipedia's "Signs of AI writing" (via the open-source humanizer skill): inflated significance, -ing tails, promotional words, vague attributions, AI vocabulary, "not just X, it's Y", forced groups of three, synonym cycling, em dashes, mechanical bold, title-case headings, chatbot phrases, filler and stacked hedges, generic upbeat endings. It also adds voice: real first-person opinions and varied rhythm. House rules win: no new facts, no sarcasm, every tag and quote kept.
+
+## Compelling check (score out of 10)
+
+Adapted from Kevin Hogan's *How to Get Anyone to Say Yes in 8 Minutes or Less* and Kevin Hogan and James Speakman's *Covert Persuasion*, for a blog that never sells:
+
+1. Win the first four seconds: title and first line are about the reader's problem, strongest true claim first.
+2. Start from what readers already believe, then extend it.
+3. Flow: problem, cost of doing nothing, cause (with a "because"), better outcome, possible answers as steps, one honest limit.
+4. Moderate tension only, always with a path forward.
+5. The reader can picture themselves in it once.
+6. Precise, conservative numbers, attributed by name.
+7. The author admits a limit or uncertainty.
+8. Questions lead readers to their own conclusion.
+9. One core line, repeated in the opening, body and close.
+10. End by restating the core idea and asking ONE discussion question.
+
+Never: fake urgency, invented scarcity, made-up stories, hype, or a person or company as the enemy. The score and what was fixed or is still missing appear in the approval email.
+
+## Discussion-style industry articles
+
+Industry articles are discussion generators, not product pieces: a trending problem from the last two weeks, the competing answers laid out fairly, the author's own leaning with an honest limit, and a closing question that asks readers which solution fits them. No company section and no selling; at most one short first-person line of experience.
+
+## Links on the phrase
+
+The writer puts each source link on the words that describe the piece: `[a story about two account managers][[S:id]]`. On the website this becomes a normal inline link; on LinkedIn the plain sentence stays and the author and URL are added.
+
 ## The approval email
 
-It carries the article, the LinkedIn post, the sources table with links and dates, the thoughts used, any "called it" matches, who to tag on LinkedIn, the hashtags, a blue **Your view** block with places to add your opinion, the fact-check notes and the cost.
+It carries the compelling score, the article, the LinkedIn post, the sources table with links and dates, the thoughts used, any "called it" matches, who to tag on LinkedIn, the hashtags, a blue **Your view** block with places to add your opinion, the fact-check notes and the cost.
 
 **Two-way email (optional add-on):** end with 1 to 3 numbered questions the writer could not settle; you answer `A1: ...`; lasting answers are added to your profile so they are never asked twice.

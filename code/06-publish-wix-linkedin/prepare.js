@@ -20,6 +20,7 @@ const used = tagIds(a.body_md).concat(tagIds(a.linkedin_text)).filter(function (
 const missing = used.filter(function (id) { return !pool[id]; });
 if (missing.length) problems.push('Some citations have no saved source: ' + missing.join(', '));
 function render(md, style) {
+  md = String(md || '').replace(/\[([^\[\]]+)\]\s*\[\[S:([^\]]+)\]\]/g, function (m, t, id) { const p = pool[id.trim()]; if (!p) return t; return style === 'li' ? t + ' [[S:' + id.trim() + ']]' : '[' + t + '](' + p.url + ')'; });
   let out = String(md || '').replace(/\s*\[\[S:([^\]]+)\]\]/g, function (m, id) { const p = pool[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });
   return out.replace(/( \([^()]*\([^()]*\)\)| \([^()]*: [^()\s]+\))(\1)+/g, '$1');
 }

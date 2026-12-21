@@ -11,7 +11,9 @@ The engine is generic; the HR Tech flavour sits in a few places.
 7. **Your sources:** rows in `sources`. Five to twelve active voices, at least half with feeds, gives steady material.
 8. **Models:** the `M` constant at the top of each Code node.
 9. **Sender rules:** 04 › Normalize and check sender (one allowed address, the subject tag).
-10. **Publishing targets:** 06 is two independent halves (Wix, then LinkedIn). Replace the Wix half with WordPress or Ghost REST calls if you use those; keep the guards.
+10. **Standing rules and memory:** the rows in `memory_notes`. Edit them in Supabase or by email (`RULE: ...`, `RULES`, `FORGET n`). The house rules for personal posts are rows 20 and 21.
+11. **Final editor:** workflow 11 › Build humanizer request holds the humanizer list and the 10-point compelling check. Change the reader in point 1 and the industry note at the end.
+12. **Publishing targets:** 06 is two independent halves (Wix, then LinkedIn). Replace the Wix half with WordPress or Ghost REST calls if you use those; keep the guards.
 
 ## Keep these when you change things
 

@@ -22,7 +22,7 @@
           ]
         }
       },
-      "id": "6b6f5c3c-5b00-45f3-9687-329a2395b16f"
+      "id": "f4e55e64-3f56-470b-81ae-f6f6a08b8c2b"
     },
     {
       "name": "Inputs",
@@ -36,7 +36,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const j = $input.first().json || {};\nconst s = (j.headers && j.body && typeof j.body === 'object') ? j.body : j;\nif (!s.article_id) throw new Error('Publish: no article_id given');\nreturn [{ json: { article_id: String(s.article_id), dry_run: String(s.dry_run || 'no') } }];\n"
       },
-      "id": "153f093e-c82c-46ba-aa94-2bb62abdb3ca"
+      "id": "97bf65a5-2337-4d25-912d-1022f7fa1513"
     },
     {
       "name": "Test call (keep disabled)",
@@ -46,7 +46,7 @@
         -120,
         500
       ],
-      "webhookId": "675119bf-bf4b-420e-8ad3-1351ce523dfe",
+      "webhookId": "8d94b464-84c3-4bfb-a220-a67dcd392fa7",
       "disabled": true,
       "parameters": {
         "httpMethod": "POST",
@@ -54,7 +54,7 @@
         "responseMode": "onReceived",
         "options": {}
       },
-      "id": "7ae7d7b7-4262-48da-90f4-90c5e95805c6"
+      "id": "0686841a-6402-403c-987a-c887cbc7df5c"
     },
     {
       "name": "Get article",
@@ -80,7 +80,7 @@
       "retryOnFail": true,
       "maxTries": 3,
       "executeOnce": true,
-      "id": "7282af1b-13ae-44bf-b623-ed78fa0d463b"
+      "id": "b1dc81c7-683e-4bbf-b9c5-841b8858619f"
     },
     {
       "name": "Get final images",
@@ -106,7 +106,7 @@
       "retryOnFail": true,
       "maxTries": 3,
       "executeOnce": true,
-      "id": "9c02a483-dd93-4ebd-a6f2-199cded104b7"
+      "id": "7bbe981d-69c4-4508-a380-88b5bb02ab01"
     },
     {
       "name": "Get citations",
@@ -132,7 +132,7 @@
       "retryOnFail": true,
       "maxTries": 3,
       "executeOnce": true,
-      "id": "6e367a10-605e-4b93-b9a8-fafea8881b4a"
+      "id": "b4eef628-9f2e-401a-ac9b-cb9b803a5ade"
     },
     {
       "name": "Get sources",
@@ -158,7 +158,7 @@
       "retryOnFail": true,
       "maxTries": 3,
       "executeOnce": true,
-      "id": "b1d8be1c-1cbb-49e9-9c88-fd5352508855"
+      "id": "7074ad4c-53e9-4aa6-a58e-9d412026c8a3"
     },
     {
       "name": "Prepare",
@@ -170,9 +170,9 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const inp = $('Inputs').first().json;\nconst a = (JSON.parse($('Get article').first().json.data || '[]'))[0];\nif (!a) throw new Error('Publish: article not found ' + inp.article_id);\nconst imgs = JSON.parse($('Get final images').first().json.data || '[]');\nconst cites = JSON.parse($('Get citations').first().json.data || '[]');\nconst srcs = JSON.parse($('Get sources').first().json.data || '[]');\nconst problems = [];\nif (['approved', 'published'].indexOf(a.status) < 0) problems.push('The article is ' + a.status + ', not approved.');\nif (a.wix_post_id) problems.push('This article is already on your website (Wix post ' + a.wix_post_id + '). To avoid a duplicate, nothing more was posted. Finish or redo it by hand.');\nconst wixImg = imgs.filter(function (i) { return i.variant === 'wix'; })[0] || null;\nconst liImg = imgs.filter(function (i) { return i.variant === 'linkedin'; })[0] || null;\nif (!wixImg || !liImg) problems.push('Final images are missing. Reply to the image email with FINAL and the option number first.');\nconst pool = {};\ncites.forEach(function (c) { const s = c.source_items; if (s) pool[s.id] = { id: s.id, author: String(s.author_name || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(), url: s.url, title: s.title, date: s.published_at ? String(s.published_at).slice(0, 10) : '' }; });\nfunction tagIds(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { id = id.trim(); if (out.indexOf(id) < 0) out.push(id); return m; }); return out; }\nconst used = tagIds(a.body_md).concat(tagIds(a.linkedin_text)).filter(function (id, i, arr) { return arr.indexOf(id) === i; });\nconst missing = used.filter(function (id) { return !pool[id]; });\nif (missing.length) problems.push('Some citations have no saved source: ' + missing.join(', '));\nfunction render(md, style) {\n  let out = String(md || '').replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = pool[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1');\n}\nlet nid = 0;\nfunction id() { nid++; return 'n' + nid + Math.random().toString(36).slice(2, 8); }\nfunction inlineNodes(s) {\n  const nodes = []; const re = /\\*\\*([^*]+)\\*\\*|\\*([^*]+)\\*|\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g; let last = 0, m;\n  function txt(t, dec) { if (t) nodes.push({ type: 'TEXT', id: '', textData: { text: t, decorations: dec || [] } }); }\n  while ((m = re.exec(s)) !== null) {\n    txt(s.slice(last, m.index));\n    if (m[1]) txt(m[1], [{ type: 'BOLD', fontWeightValue: 700 }]);\n    else if (m[2]) txt(m[2], [{ type: 'ITALIC', italicData: true }]);\n    else txt(m[3], [{ type: 'LINK', linkData: { link: { url: m[4], target: 'BLANK', rel: { noreferrer: true } } } }]);\n    last = re.lastIndex;\n  }\n  txt(s.slice(last));\n  return nodes;\n}\nfunction para(s) { return { type: 'PARAGRAPH', id: id(), nodes: inlineNodes(s), paragraphData: {} }; }\nfunction toRicos(md) {\n  const out = []; let list = null;\n  String(md).split(/\\n/).forEach(function (l) {\n    const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { list = { type: 'BULLETED_LIST', id: id(), nodes: [], bulletedListData: { indentation: 0 } }; out.push(list); } list.nodes.push({ type: 'LIST_ITEM', id: id(), nodes: [para(t.slice(2))] }); return; }\n    list = null;\n    if (!t) return;\n    const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push({ type: 'HEADING', id: id(), nodes: inlineNodes(h[2]), headingData: { level: Math.min(Math.max(h[1].length, 2), 4) } });\n    else out.push(para(t));\n  });\n  return { nodes: out };\n}\nconst usedSrc = used.map(function (i) { return pool[i]; }).filter(Boolean);\nlet webMd = render(a.body_md, 'web');\nif (usedSrc.length) webMd += '\\n\\n## Sources\\n' + usedSrc.map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n');\nconst ricos = toRicos(webMd);\nconst hashtags = (a.hashtags || []).map(function (h) { return String(h).replace(/^#/, '').replace(/[^A-Za-z0-9_]/g, ''); }).filter(Boolean).slice(0, 10);\n// LinkedIn commentary in LinkedIn \"little text\" format\nfunction esc(s) { return String(s).replace(/([\\\\|{}@\\[\\]()<>#*_~])/g, '\\\\$1'); }\nconst byName = {};\nsrcs.forEach(function (s) { if (s.linkedin_urn) byName[String(s.name || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim().toLowerCase()] = s; });\nlet li = esc(render(a.linkedin_text, 'li'));\nconst mentioned = [];\nObject.keys(byName).forEach(function (k) {\n  const s = byName[k]; const name = String(s.name).replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(); const e = esc(name);\n  const re = new RegExp('(^|[^A-Za-z0-9])' + e.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '(?![A-Za-z0-9])');\n  const mm = re.exec(li); if (!mm) return;\n  const at = mm.index + mm[1].length;\n  const urn = /^urn:li:/.test(s.linkedin_urn) ? s.linkedin_urn : 'urn:li:person:' + s.linkedin_urn;\n  li = li.slice(0, at) + '@[' + e + '](' + urn + ')' + li.slice(at + e.length); mentioned.push(name);\n});\nconst liTail = (hashtags.length ? '\\n\\n' + hashtags.map(function (h) { return '{hashtag|\\\\#|' + h + '}'; }).join(' ') : '');\nconst liPlainLen = render(a.linkedin_text, 'li').length + 80 + hashtags.join(' #').length;\nif (liPlainLen > 2950) problems.push('The LinkedIn text is too long for a post (' + liPlainLen + ' characters, limit 3000).');\nreturn [{ json: { ok: problems.length === 0, problems: problems, dry_run: inp.dry_run === 'yes', article: { id: a.id, code: a.approval_code, title: a.title, status: a.status, wix_post_id: a.wix_post_id || '', linkedin_post_urn: a.linkedin_post_urn || '' }, wix_img: wixImg, li_img: liImg, ricos: ricos, hashtags: hashtags, li_body: li, li_tail: liTail, mentioned: mentioned, excerpt: String(a.body_md || '').replace(/\\[\\[S:[^\\]]+\\]\\]/g, '').replace(/[#*\\[\\]]/g, '').trim().slice(0, 140) } }];\n"
+        "jsCode": "const inp = $('Inputs').first().json;\nconst a = (JSON.parse($('Get article').first().json.data || '[]'))[0];\nif (!a) throw new Error('Publish: article not found ' + inp.article_id);\nconst imgs = JSON.parse($('Get final images').first().json.data || '[]');\nconst cites = JSON.parse($('Get citations').first().json.data || '[]');\nconst srcs = JSON.parse($('Get sources').first().json.data || '[]');\nconst problems = [];\nif (['approved', 'published'].indexOf(a.status) < 0) problems.push('The article is ' + a.status + ', not approved.');\nif (a.wix_post_id) problems.push('This article is already on your website (Wix post ' + a.wix_post_id + '). To avoid a duplicate, nothing more was posted. Finish or redo it by hand.');\nconst wixImg = imgs.filter(function (i) { return i.variant === 'wix'; })[0] || null;\nconst liImg = imgs.filter(function (i) { return i.variant === 'linkedin'; })[0] || null;\nif (!wixImg || !liImg) problems.push('Final images are missing. Reply to the image email with FINAL and the option number first.');\nconst pool = {};\ncites.forEach(function (c) { const s = c.source_items; if (s) pool[s.id] = { id: s.id, author: String(s.author_name || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(), url: s.url, title: s.title, date: s.published_at ? String(s.published_at).slice(0, 10) : '' }; });\nfunction tagIds(md) { const out = []; String(md || '').replace(/\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { id = id.trim(); if (out.indexOf(id) < 0) out.push(id); return m; }); return out; }\nconst used = tagIds(a.body_md).concat(tagIds(a.linkedin_text)).filter(function (id, i, arr) { return arr.indexOf(id) === i; });\nconst missing = used.filter(function (id) { return !pool[id]; });\nif (missing.length) problems.push('Some citations have no saved source: ' + missing.join(', '));\nfunction render(md, style) {\n  md = String(md || '').replace(/\\[([^\\[\\]]+)\\]\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, t, id) { const p = pool[id.trim()]; if (!p) return t; return style === 'li' ? t + ' [[S:' + id.trim() + ']]' : '[' + t + '](' + p.url + ')'; });\n  let out = String(md || '').replace(/\\s*\\[\\[S:([^\\]]+)\\]\\]/g, function (m, id) { const p = pool[id.trim()]; if (!p) return ''; return style === 'li' ? ' (' + p.author + ': ' + p.url + ')' : ' ([' + p.author + '](' + p.url + '))'; });\n  return out.replace(/( \\([^()]*\\([^()]*\\)\\)| \\([^()]*: [^()\\s]+\\))(\\1)+/g, '$1');\n}\nlet nid = 0;\nfunction id() { nid++; return 'n' + nid + Math.random().toString(36).slice(2, 8); }\nfunction inlineNodes(s) {\n  const nodes = []; const re = /\\*\\*([^*]+)\\*\\*|\\*([^*]+)\\*|\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g; let last = 0, m;\n  function txt(t, dec) { if (t) nodes.push({ type: 'TEXT', id: '', textData: { text: t, decorations: dec || [] } }); }\n  while ((m = re.exec(s)) !== null) {\n    txt(s.slice(last, m.index));\n    if (m[1]) txt(m[1], [{ type: 'BOLD', fontWeightValue: 700 }]);\n    else if (m[2]) txt(m[2], [{ type: 'ITALIC', italicData: true }]);\n    else txt(m[3], [{ type: 'LINK', linkData: { link: { url: m[4], target: 'BLANK', rel: { noreferrer: true } } } }]);\n    last = re.lastIndex;\n  }\n  txt(s.slice(last));\n  return nodes;\n}\nfunction para(s) { return { type: 'PARAGRAPH', id: id(), nodes: inlineNodes(s), paragraphData: {} }; }\nfunction toRicos(md) {\n  const out = []; let list = null;\n  String(md).split(/\\n/).forEach(function (l) {\n    const t = l.trim();\n    if (/^[-*] /.test(t)) { if (!list) { list = { type: 'BULLETED_LIST', id: id(), nodes: [], bulletedListData: { indentation: 0 } }; out.push(list); } list.nodes.push({ type: 'LIST_ITEM', id: id(), nodes: [para(t.slice(2))] }); return; }\n    list = null;\n    if (!t) return;\n    const h = t.match(/^(#{1,4}) (.*)$/);\n    if (h) out.push({ type: 'HEADING', id: id(), nodes: inlineNodes(h[2]), headingData: { level: Math.min(Math.max(h[1].length, 2), 4) } });\n    else out.push(para(t));\n  });\n  return { nodes: out };\n}\nconst usedSrc = used.map(function (i) { return pool[i]; }).filter(Boolean);\nlet webMd = render(a.body_md, 'web');\nif (usedSrc.length) webMd += '\\n\\n## Sources\\n' + usedSrc.map(function (p) { return '- ' + p.author + ', \"' + p.title + '\"' + (p.date ? ' (' + p.date + ')' : '') + ': [' + p.url + '](' + p.url + ')'; }).join('\\n');\nconst ricos = toRicos(webMd);\nconst hashtags = (a.hashtags || []).map(function (h) { return String(h).replace(/^#/, '').replace(/[^A-Za-z0-9_]/g, ''); }).filter(Boolean).slice(0, 10);\n// LinkedIn commentary in LinkedIn \"little text\" format\nfunction esc(s) { return String(s).replace(/([\\\\|{}@\\[\\]()<>#*_~])/g, '\\\\$1'); }\nconst byName = {};\nsrcs.forEach(function (s) { if (s.linkedin_urn) byName[String(s.name || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim().toLowerCase()] = s; });\nlet li = esc(render(a.linkedin_text, 'li'));\nconst mentioned = [];\nObject.keys(byName).forEach(function (k) {\n  const s = byName[k]; const name = String(s.name).replace(/\\s*\\([^)]*\\)\\s*$/, '').trim(); const e = esc(name);\n  const re = new RegExp('(^|[^A-Za-z0-9])' + e.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '(?![A-Za-z0-9])');\n  const mm = re.exec(li); if (!mm) return;\n  const at = mm.index + mm[1].length;\n  const urn = /^urn:li:/.test(s.linkedin_urn) ? s.linkedin_urn : 'urn:li:person:' + s.linkedin_urn;\n  li = li.slice(0, at) + '@[' + e + '](' + urn + ')' + li.slice(at + e.length); mentioned.push(name);\n});\nconst liTail = (hashtags.length ? '\\n\\n' + hashtags.map(function (h) { return '{hashtag|\\\\#|' + h + '}'; }).join(' ') : '');\nconst liPlainLen = render(a.linkedin_text, 'li').length + 80 + hashtags.join(' #').length;\nif (liPlainLen > 2950) problems.push('The LinkedIn text is too long for a post (' + liPlainLen + ' characters, limit 3000).');\nreturn [{ json: { ok: problems.length === 0, problems: problems, dry_run: inp.dry_run === 'yes', article: { id: a.id, code: a.approval_code, title: a.title, status: a.status, wix_post_id: a.wix_post_id || '', linkedin_post_urn: a.linkedin_post_urn || '' }, wix_img: wixImg, li_img: liImg, ricos: ricos, hashtags: hashtags, li_body: li, li_tail: liTail, mentioned: mentioned, excerpt: String(a.body_md || '').replace(/\\[\\[S:[^\\]]+\\]\\]/g, '').replace(/[#*\\[\\]]/g, '').trim().slice(0, 140) } }];\n"
       },
-      "id": "9596de10-b06a-4d3e-b494-ba5c9eab6405"
+      "id": "2cf3952b-6e3a-43a2-af5b-8540df84d8cf"
     },
     {
       "name": "Ready to publish?",
@@ -203,7 +203,7 @@
         },
         "options": {}
       },
-      "id": "f0a385ea-7960-47f6-9972-dde53ba4e2f5"
+      "id": "84c60f7d-dcaa-4ea4-9a24-1059cadc0753"
     },
     {
       "name": "Wix MCP start",
@@ -242,7 +242,7 @@
           }
         }
       },
-      "id": "1c8d5810-355e-4e72-9f5a-8bc2478a5379"
+      "id": "60ec13b6-1ab6-43ce-9fd4-c44c7ab55cb8"
     },
     {
       "name": "Wix MCP ready",
@@ -285,7 +285,7 @@
           }
         }
       },
-      "id": "96b4f010-29bd-48b4-8d97-44f29fae077e"
+      "id": "8d475761-c5fc-4f81-97a8-b1ad09a538c1"
     },
     {
       "name": "Build Wix post",
@@ -299,7 +299,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const P = $('Prepare').first().json;\n// EDIT ME: your Wix site id and the blog author's member id (see docs/08-publishing.md).\nconst SITE = 'YOUR_WIX_SITE_ID';\nconst AUTHOR = 'YOUR_WIX_MEMBER_ID';\nconst data = { imageUrl: P.wix_img.public_url, imageName: P.article.code + '-cover.' + (P.wix_img.public_url.split('.').pop() || 'jpg'), title: P.article.title, memberId: AUTHOR, richContent: P.ricos, tags: P.hashtags, excerpt: P.excerpt, publish: !P.dry_run, alt: P.wix_img.alt_text || P.article.title };\nconst code = 'async () => {\\n' +\n'  const data = ' + JSON.stringify(data) + ';\\n' +\n'  const importBody = {\\n    url: data.imageUrl,\\n    mediaType: \"IMAGE\",\\n    displayName: data.imageName\\n  };\\n' +\n'  const imp = await wix.request({ method: \"POST\", url: \"https://www.wixapis.com/site-media/v1/files/import\", body: importBody });\\n' +\n'  const fileId = imp && imp.file && imp.file.id;\\n' +\n'  if (!fileId) { return { error: \"image import failed\", detail: imp }; }\\n' +\n'  let w = 0, h = 0;\\n  for (let i = 0; i < 6 && !w; i++) {\\n    try {\\n      const f = await wix.request({ method: \"GET\", url: \"https://www.wixapis.com/site-media/v1/files/\" + encodeURIComponent(fileId) });\\n      const im = f && f.file && f.file.media && f.file.media.image && f.file.media.image.image;\\n      if (im && im.width) { w = im.width; h = im.height; }\\n    } catch (e) { }\\n    if (!w) { await new Promise((r) => setTimeout(r, 1500)); }\\n  }\\n  const coverImage = { id: fileId, altText: data.alt };\\n  if (w) { coverImage.width = w; coverImage.height = h; }\\n' +\n'  const tagIds = [];\\n' +\n'  for (const label of data.tags) {\\n    try {\\n      const t = await wix.request({ method: \"POST\", url: \"https://www.wixapis.com/blog/v3/tags\", body: { label: label } });\\n      if (t && t.tag && t.tag.id) { tagIds.push(t.tag.id); }\\n    } catch (e) { }\\n  }\\n' +\n'  const draftPost = {\\n    title: data.title,\\n    memberId: data.memberId,\\n    excerpt: data.excerpt,\\n    richContent: data.richContent,\\n    tagIds: tagIds,\\n    media: {\\n      wixMedia: { image: coverImage },\\n      displayed: true,\\n      custom: true\\n    }\\n  };\\n' +\n'  const res = await wix.request({ method: \"POST\", url: \"https://www.wixapis.com/blog/v3/draft-posts?fieldsets=URL\", body: { draftPost: draftPost, publish: data.publish } });\\n' +\n'  const d = (res && res.draftPost) || {};\\n' +\n'  let url = d.url ? ((d.url.base || \"\") + (d.url.path || \"\")) : \"\";\\n' +\n'  if (data.publish && d.id) {\\n    try {\\n      const p = await wix.request({ method: \"GET\", url: \"https://www.wixapis.com/blog/v3/posts/\" + d.id + \"?fieldsets=URL\" });\\n      if (p && p.post && p.post.url) { url = (p.post.url.base || \"\") + (p.post.url.path || \"\"); }\\n    } catch (e) { }\\n  }\\n' +\n'  return { postId: d.id || null, url: url, fileId: fileId, tagIds: tagIds, published: data.publish, status: d.status || null };\\n' +\n'}';\nconst body = { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'ExecuteWixAPI', arguments: { siteId: SITE, hasMutations: true, reason: 'The author approved article #' + P.article.code + ' by email; publish it with its cover image to the site blog.', sourceDocUrls: ['https://dev.wix.com/docs/api-reference/business-solutions/blog/skills/how-to-create-blog-posts.md', 'https://dev.wix.com/docs/api-reference/assets/media/media-manager/files/import-file.md', 'https://dev.wix.com/docs/api-reference/business-solutions/blog/draft-posts/create-draft-post.md', 'https://dev.wix.com/docs/api-reference/business-solutions/blog/tags/create-tag.md'], code: code } } };\nreturn [{ json: { body: body } }];\n"
       },
-      "id": "60fbc54f-ddfa-4e29-9277-25503e1423d8"
+      "id": "10e91a23-9146-480f-a400-647556ede10b"
     },
     {
       "name": "Post to Wix",
@@ -342,7 +342,7 @@
           }
         }
       },
-      "id": "ae710628-b62d-462b-a3ed-45a1b638a8f2"
+      "id": "cbe85835-07d4-431d-ad5b-f56602a2bbd3"
     },
     {
       "name": "Read Wix result",
@@ -356,7 +356,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const raw = String($input.first().json.data || '');\nconst line = raw.split('\\n').filter(function (l) { return l.indexOf('data: ') === 0; }).pop() || '';\nlet msg = null; try { msg = JSON.parse(line.slice(6)); } catch (e) { throw new Error('Wix gave an unreadable answer: ' + raw.slice(0, 500)); }\nif (msg.error) throw new Error('Wix MCP error: ' + JSON.stringify(msg.error).slice(0, 500));\nconst txt = ((msg.result && msg.result.content) || []).map(function (c) { return c.text || ''; }).join('\\n');\nlet r = null; try { r = JSON.parse(txt); } catch (e) { const s = txt.indexOf('{'), e2 = txt.lastIndexOf('}'); try { r = JSON.parse(txt.slice(s, e2 + 1)); } catch (x) { r = null; } }\nif (msg.result && msg.result.isError) throw new Error('Wix tool error: ' + txt.slice(0, 800));\nif (!r || !r.postId) throw new Error('Wix did not create the post: ' + txt.slice(0, 800));\nreturn [{ json: r }];\n"
       },
-      "id": "de20324f-db7b-402a-9ae1-d3fe461d149f"
+      "id": "6ed6ca10-99f8-43f8-93eb-fe0e88fd0a6c"
     },
     {
       "name": "Save Wix post id",
@@ -393,7 +393,7 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "id": "ca0aca4a-f04c-4401-b626-d2b93cbeaa77"
+      "id": "72269de8-f1a9-4acc-8805-e9ab52503f81"
     },
     {
       "name": "Dry run?",
@@ -424,7 +424,7 @@
         },
         "options": {}
       },
-      "id": "6d117ba4-f66a-4d51-8f64-1cfe72c52c99"
+      "id": "5836a880-3972-4835-81d3-24615bc34367"
     },
     {
       "name": "Write dry-run email",
@@ -438,7 +438,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst P = $('Prepare').first().json; const W = $('Read Wix result').first().json;\nreturn [{ json: { subject: '[Blog-Engine] Dry run #' + P.article.code + ': ' + P.article.title, html: '<div style=\"font-family:Arial,sans-serif;font-size:14px\"><p>Dry run: a Wix DRAFT (not published) was created, id ' + esc(W.postId) + '. LinkedIn was skipped.</p><pre style=\"white-space:pre-wrap\">' + esc(P.li_body + P.li_tail) + '</pre></div>' } }];\n"
       },
-      "id": "97c34e08-741c-47a3-9797-6eb0a2f918d9"
+      "id": "aef37dc0-f959-4b5e-963e-fffdcf5fa4e0"
     },
     {
       "name": "LinkedIn start upload",
@@ -477,7 +477,7 @@
         "specifyBody": "json",
         "jsonBody": "{\"initializeUploadRequest\":{\"owner\":\"urn:li:person:YOUR_LINKEDIN_MEMBER_ID\"}}"
       },
-      "id": "2eea8d31-41c3-4756-8a0f-cd93de40b873"
+      "id": "ee487a0f-0564-45dd-b7c9-bbe5268ca7b0"
     },
     {
       "name": "LinkedIn prep",
@@ -491,7 +491,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const P = $('Prepare').first().json;\nconst W = $('Read Wix result').first().json;\nconst init = JSON.parse($input.first().json.data || '{}');\nconst v = init.value || {};\nif (!v.uploadUrl || !v.image) throw new Error('LinkedIn image upload could not start: ' + JSON.stringify(init).slice(0, 400));\nfunction esc(s) { return String(s).replace(/([\\\\|{}@\\[\\]()<>#*_~])/g, '\\\\$1'); }\nconst commentary = P.li_body + (W.url ? '\\n\\n' + esc('Read the full article: ') + W.url : '') + P.li_tail;\n// EDIT ME: your LinkedIn member URN (see docs/08-publishing.md).\nconst post = { author: 'urn:li:person:YOUR_LINKEDIN_MEMBER_ID', commentary: commentary, visibility: 'PUBLIC', distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] }, content: { media: { altText: String(P.li_img.alt_text || P.article.title).slice(0, 300), id: v.image } }, lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: false };\nreturn [{ json: { uploadUrl: v.uploadUrl, image: v.image, post: post } }];\n"
       },
-      "id": "d4165002-aa97-4304-b021-3efbfab6ce96"
+      "id": "9a72c220-5696-49cf-8dbd-a1a9312e1679"
     },
     {
       "name": "Get LinkedIn image",
@@ -515,7 +515,7 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "id": "0ca58dae-83a2-4016-bf71-5226dfd38fc3"
+      "id": "9e45f0af-65ce-4757-a922-d6b3880fcc14"
     },
     {
       "name": "Upload image to LinkedIn",
@@ -543,7 +543,7 @@
       },
       "retryOnFail": true,
       "maxTries": 2,
-      "id": "c11201ff-6caf-4565-b9b6-d51ce7260168"
+      "id": "499f8507-44f6-4b4c-a0e6-daee9d771bee"
     },
     {
       "name": "Post to LinkedIn",
@@ -584,7 +584,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('LinkedIn prep').first().json.post) }}"
       },
-      "id": "6b6896f6-76c3-49b8-a8f1-f8e992cb41db"
+      "id": "de02412d-03b0-418d-bde3-77c3c26d2bbb"
     },
     {
       "name": "Read LinkedIn result",
@@ -598,7 +598,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const P = $('Prepare').first().json;\nconst W = $('Read Wix result').first().json;\nconst r = $input.first().json;\nconst urn = (r.headers && (r.headers['x-restli-id'] || r.headers['x-linkedin-id'])) || '';\nif (!(r.statusCode >= 200 && r.statusCode < 300) || !urn) throw new Error('LinkedIn post failed (Wix post ' + W.url + ' is live): ' + JSON.stringify(r.body || r.data || r).slice(0, 600));\nreturn [{ json: { urn: urn, li_url: 'https://www.linkedin.com/feed/update/' + urn + '/', wix_url: W.url, wix_id: W.postId } }];\n"
       },
-      "id": "af3bfe32-0a3c-4a9a-a632-48f65bde087c"
+      "id": "0f034364-577d-4058-b016-0582e9484889"
     },
     {
       "name": "Mark published",
@@ -635,7 +635,7 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "id": "ce2ea5bd-a455-41ee-87a4-da346434e33b"
+      "id": "f518072d-f1af-4449-8076-11482d652adb"
     },
     {
       "name": "Write published email",
@@ -649,7 +649,7 @@
         "mode": "runOnceForAllItems",
         "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst P = $('Prepare').first().json;\nconst S = $('Read LinkedIn result').first().json;\nconst html = '<div style=\"font-family:Arial,sans-serif;font-size:14px;max-width:760px\"><p><b>' + esc(P.article.title) + '</b> is live.</p><ul>' +\n  '<li>Website: <a href=\"' + esc(S.wix_url) + '\">' + esc(S.wix_url) + '</a></li>' +\n  '<li>LinkedIn: <a href=\"' + esc(S.li_url) + '\">' + esc(S.li_url) + '</a></li></ul>' +\n  (P.mentioned.length ? '<p>Tagged on LinkedIn: ' + esc(P.mentioned.join(', ')) + '</p>' : '<p>No one was tagged as a clickable mention yet (LinkedIn needs each person\\'s member ID; names appear as plain text).</p>') +\n  '<p>To take it down later, reply with REMOVE and keep the full title in the subject.</p></div>';\nreturn [{ json: { subject: '[Blog-Engine] Published #' + P.article.code + ': ' + P.article.title, html: html } }];\n"
       },
-      "id": "2bce4877-278f-4933-99ed-f7fde9073d05"
+      "id": "1ed1f09b-a8d2-492b-b586-bb304efd17d3"
     },
     {
       "name": "Write not-published email",
@@ -663,7 +663,74 @@
         "mode": "runOnceForAllItems",
         "jsCode": "function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nconst P = $('Prepare').first().json;\nreturn [{ json: { subject: '[Blog-Engine] Not published #' + P.article.code + ': ' + P.article.title, html: '<div style=\"font-family:Arial,sans-serif;font-size:14px\"><p>Nothing was posted, because:</p><ul>' + P.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></div>' } }];\n"
       },
-      "id": "66c2104c-91e4-48a0-a206-f5453e8d1766"
+      "id": "e6fda857-ac17-4309-ba98-c7ce07c3a17d"
+    },
+    {
+      "name": "Add Wix category",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2190,
+        380
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// EDIT ME: your Wix blog category ids (Wix dashboard > Blog > Categories, or the Wix Blog API).\nconst CAT_INDUSTRY = 'YOUR_WIX_CATEGORY_ID_INDUSTRY';   // for example \"Blog Posts\"\nconst CAT_PERSONAL = 'YOUR_WIX_CATEGORY_ID_PERSONAL';   // for example \"Thoughts\" (learning posts and book reviews)\nconst B = $input.first().json.body;\nconst A = (JSON.parse($('Get article').first().json.data || '[]'))[0] || {};\nconst CAT = (A.post_type && A.post_type !== 'industry') ? CAT_PERSONAL : CAT_INDUSTRY;\nconst args = B.params.arguments;\nif (/^YOUR_/.test(CAT)) return [{ json: { body: B, category: null } }];\nconst needle = 'tagIds: tagIds,\\n';\nif (args.code.indexOf(needle) < 0) throw new Error('Publish: could not add the Wix category (code layout changed)');\nargs.code = args.code.replace(needle, needle + '    categoryIds: [\"' + CAT + '\"],\\n');\nargs.reason = args.reason + ' Category: ' + (CAT === CAT_PERSONAL ? 'personal' : 'industry') + '.';\nreturn [{ json: { body: B, category: CAT } }];\n"
+      },
+      "id": "9fb1ff59-9b8d-414a-a3c1-d7de098a4ae6"
+    },
+    {
+      "name": "Build history row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4600,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const A = (JSON.parse($('Get article').first().json.data || '[]'))[0] || {};\nconst R = $('Read LinkedIn result').first().json;\nconst first = String(A.linkedin_text || '').split('\\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';\nreturn [{ json: { row: { title: A.title, url: R.wix_url, published_at: new Date().toISOString(), excerpt: $('Prepare').first().json.excerpt, category: (A.post_type && A.post_type !== 'industry') ? 'Thoughts' : 'Blog Posts', hook: first.replace(/\\s*\\[\\[S:[^\\]]+\\]\\]/g, '').slice(0, 300), origin: 'engine', article_id: A.id, wix_post_id: R.wix_id } } }];\n"
+      },
+      "onError": "continueRegularOutput",
+      "id": "b414a8a4-89f4-4d87-971c-83628cfa439e"
+    },
+    {
+      "name": "Save to history",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4720,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/past_posts?on_conflict=url",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.row) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "onError": "continueRegularOutput",
+      "id": "027a86ea-c352-415c-9fdb-4a9efc149ecf"
     },
     {
       "name": "Email author",
@@ -673,7 +740,7 @@
         4940,
         300
       ],
-      "webhookId": "66672fd5-623d-40fe-9e18-73f92f6d0180",
+      "webhookId": "5454987d-63b7-4237-a59d-bcc0fba21516",
       "parameters": {
         "fromEmail": "Blog Engine <blog-bot@example.com>",
         "toEmail": "you@example.com",
@@ -684,7 +751,7 @@
           "appendAttribution": false
         }
       },
-      "id": "d2e67729-b7a9-44b0-8ec0-eba0fa48c109"
+      "id": "7f7db367-3a2f-4b7c-b9a7-197493135882"
     }
   ],
   "connections": {
@@ -799,6 +866,17 @@
       ]
     },
     "Build Wix post": {
+      "main": [
+        [
+          {
+            "node": "Add Wix category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Wix category": {
       "main": [
         [
           {
@@ -920,6 +998,28 @@
       ]
     },
     "Mark published": {
+      "main": [
+        [
+          {
+            "node": "Build history row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build history row": {
+      "main": [
+        [
+          {
+            "node": "Save to history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to history": {
       "main": [
         [
           {

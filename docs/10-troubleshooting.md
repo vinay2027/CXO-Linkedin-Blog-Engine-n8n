@@ -18,5 +18,9 @@
 | Code node error "URL is not defined" | Some n8n sandboxes have no `URL` class | Use a regex to read hosts, as the other nodes do |
 | Supabase TLS reset now and then | Network blips | The read nodes retry 3 times |
 | Webhook works in test but not live | Test URL vs production URL | Use `/webhook/...` for production and activate the workflow |
+| Reply says the model budget is used up | The OpenRouter key limit or a workspace guardrail was reached | Raise the limit on openrouter.ai and send the email again |
+| A request stays "working" | A sub-workflow failed or timed out | The watchdog emails you after 30 minutes; check the execution named in the error alert, then reply "retry R-n" |
+| The fact-checker flags your own statement | It did not see the first-party rule | Keep profile row 4 in `memory_notes` (first-party rule) active |
+| Approval email shows no compelling score | The final editor call failed | The draft is unchanged and still valid; check workflow 11's execution |
 
 Before asking for help, open the failed execution in n8n: the error alert email names the step.

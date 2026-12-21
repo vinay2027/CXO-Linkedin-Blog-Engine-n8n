@@ -7,6 +7,12 @@ Created by **Vinay Johar**, who designed the engine and shared it freely.
 - **Arijit Das**, for the hands-on experiments, the patience through every test run, and the ideas that made it work in practice.
 - **Reet Passi**, a young professional whose curiosity about agentic AI sparked the first experiments. Thank you for the push to try.
 
+## Ideas and methods
+
+- **Kevin Hogan**, for the persuasion principles behind the compelling-writing check that every article must pass: *How to Get Anyone to Say Yes in 8 Minutes or Less* and, with James Speakman, *Covert Persuasion*. The 10 points in `docs/04-writing-skill.md` and workflow 11 are our own short summary, adapted for a blog that never sells: the only call to action is a discussion question. Read the books for the real thing.
+- **humanizer**, an open-source writing skill under the MIT License (search GitHub for "humanizer" "Signs of AI writing"). The pattern list in workflow 11 is adapted from it, in our own words.
+- **Wikipedia, "Signs of AI writing"** (WikiProject AI Cleanup), the guide the humanizer skill is built on. Wikipedia text is available under CC BY-SA 4.0; no text from it is copied here.
+
 ## Projects and services
 
 - **linkedin-skills**, an open-source project under the MIT License (search GitHub for "linkedin-skills").

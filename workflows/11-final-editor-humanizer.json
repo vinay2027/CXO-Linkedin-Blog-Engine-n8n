@@ -1,0 +1,165 @@
+{
+  "name": "Blog-Engine · 11 Final editor (humanizer + compelling check)",
+  "nodes": [
+    {
+      "name": "Called by article workflows",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "title"
+            },
+            {
+              "name": "body_md"
+            },
+            {
+              "name": "linkedin_text"
+            },
+            {
+              "name": "post_type"
+            },
+            {
+              "name": "rules"
+            }
+          ]
+        }
+      },
+      "id": "2d1a5da8-8bbc-4a95-b7ae-f88701c0c98f"
+    },
+    {
+      "name": "Build humanizer request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Final editor: humanizer pass + compelling check, one LLM call.\n// Humanizer rules adapted from the open-source \"humanizer\" skill (v2.1.1), which is based on\n// Wikipedia's \"Signs of AI writing\" (WikiProject AI Cleanup). Compelling check adapted from\n// Kevin Hogan's persuasion work (see CREDITS.md). Edit the AUTHOR line to your name.\nconst AUTHOR = 'the author';\nconst inp = $input.first().json || {};\nconst title = String(inp.title || '');\nconst body = String(inp.body_md || '');\nconst li = String(inp.linkedin_text || '');\nconst ptype = String(inp.post_type || 'industry');\nconst rules = String(inp.rules || '');\nconst SKILL = [\n'You are the HUMANIZER, the last editor before ' + AUTHOR + ' reads the draft. You remove signs of AI-generated writing so the article and LinkedIn post sound like the author wrote them. The guide is based on Wikipedia\\'s \"Signs of AI writing\" (WikiProject AI Cleanup).',\n'',\n'YOUR TASK: 1) scan for the patterns below, 2) rewrite the problem sentences, 3) keep the meaning, 4) keep the author\\'s voice, 5) add soul: real opinions in the author\\'s first person, varied rhythm, specific feelings, not sterile reporting.',\n'',\n'PERSONALITY AND SOUL. Clean but voiceless writing is just as obvious as slop. Signs of soulless writing: every sentence the same length and shape; no opinions, only neutral reporting; no first-person view; reads like a press release. How to add voice: have opinions and react to facts; vary rhythm (short punchy sentences, then longer ones that take their time); acknowledge complexity where it is real; use \"I\" where it fits (\"I keep coming back to...\", \"Here is what stays with me...\"); be specific about feelings instead of \"this is exciting\".',\n'',\n'CONTENT PATTERNS TO FIX:',\n'1. Inflated significance: stands/serves as, is a testament/reminder, vital/significant/crucial/pivotal/key role or moment, underscores/highlights its importance, reflects broader, setting the stage for, marking/shaping the, represents a shift, turning point, evolving landscape, focal point, indelible mark, deeply rooted. Say the plain fact instead.',\n'2. Notability name-dropping: listing outlets or follower counts without a specific claim. Keep one specific claim from one named source.',\n'3. Superficial -ing tails: \"..., highlighting/underscoring/emphasizing/ensuring/reflecting/symbolizing/contributing to/fostering/showcasing ...\". Cut them or make a real sentence.',\n'4. Promotional words: boasts, vibrant, rich (figurative), profound, showcasing, exemplifies, commitment to, nestled, in the heart of, groundbreaking, renowned, breathtaking, must-see, stunning, seamless, game-changer, revolutionize, unlock, supercharge.',\n'5. Vague attributions: \"experts argue\", \"industry reports\", \"observers say\", \"many leaders believe\" with no named source. Remove them or tie them to the named, tagged source already in the text.',\n'6. Formulaic \"Despite these challenges... continues to thrive\" or \"Future outlook\" paragraphs. Replace with a concrete point.',\n'',\n'LANGUAGE PATTERNS TO FIX:',\n'7. AI vocabulary: additionally, align with, crucial, delve, emphasizing, enduring, enhance, fostering, garner, highlight (verb), interplay, intricate, key (adjective), landscape (abstract), pivotal, showcase, tapestry, testament, underscore, valuable, vibrant, realm, navigate (figurative), leverage (verb), robust, holistic, paradigm.',\n'8. Copula avoidance: \"serves as / stands as / functions as / boasts / features\" where \"is / are / has\" works. Use the simple verb.',\n'9. Negative parallelisms: \"It\\'s not just X, it\\'s Y\", \"Not only... but also...\", \"This isn\\'t about X. It\\'s about Y.\" Say the point directly.',\n'10. Rule of three: ideas forced into groups of three (\"faster, smarter, and more human\"). Use two, or one, or a real list.',\n'11. Synonym cycling: the same thing called by a new name in every sentence. Pick one name.',\n'12. False ranges: \"from X to Y, from A to B\" where X and Y are not on a scale.',\n'',\n'STYLE PATTERNS TO FIX:',\n'13. Em dashes and en dashes used as punctuation: replace with commas, periods, colons or parentheses. Output no em dash at all.',\n'14. Mechanical boldface: remove bold on phrases inside paragraphs.',\n'15. Inline-header lists (\"- **Speed:** speed has improved\"): rewrite as plain list items or sentences. Keep a real numbered list where the structure needs it.',\n'16. Title Case headings: use sentence case (\"## What I would change first\").',\n'17. Emojis: remove.',\n'18. Curly quotes: use straight quotes (\") and apostrophes (\\').',\n'',\n'COMMUNICATION PATTERNS TO FIX:',\n'19. Chatbot artifacts: \"I hope this helps\", \"Certainly!\", \"Great question\", \"Let me know\", \"Here is a...\".',\n'20. Knowledge-cutoff hedges: \"as of my last update\", \"while details are limited\", \"based on available information\".',\n'21. Sycophantic tone toward the reader or a source (\"brilliant insight\", \"you\\'re absolutely right\").',\n'',\n'FILLER AND HEDGING TO FIX:',\n'22. Filler: \"In order to\" -> \"To\"; \"Due to the fact that\" -> \"Because\"; \"At this point in time\" -> \"Now\"; \"has the ability to\" -> \"can\"; \"It is important to note that\" -> cut.',\n'23. Stacked hedges: \"could potentially possibly\" -> \"may\".',\n'24. Generic upbeat endings: \"The future looks bright\", \"Exciting times lie ahead\", \"a step in the right direction\". End on a concrete point and the real closing question instead.',\n'',\n'Before (soulless): \"The experiment produced interesting results. Some leaders were impressed while others were skeptical. The implications remain unclear.\"',\n'After (has a pulse): \"I did not expect this one to stay with me. Half the room loved it, half explained why it would never work in a real HR team. I keep thinking about what happens when the agent is still working at 3 a.m. and nobody is watching.\"',\n'',\n'THE AUTHOR\\'S HOUSE RULES WIN over anything above. In particular:',\n'- Tone stays positive, warm, professional and future-looking. \"Personality\" never means sarcasm, edge at anyone\\'s expense, negativity about a person, company or product, slang, or invented anecdotes.',\n'- NO NEW FACTS. Never add a fact, number, date, name, product, quote, result, event or personal story that is not already in the text. Opinions may only restate what the author already says. Do not remove a fact either, unless it is pure filler.',\n'- Keep every tag exactly as written and attached to the same statement: [[S:...]] source tags, [[P:...]] past-post tags, and inline links written as [phrase][[S:id]] (keep the brackets around the phrase). Never add, drop, move or change a tag.',\n'- Keep every direct quote (\"...\") word for word. Keep every number exactly as written.',\n'- Keep person names exactly as written, and do not name any person more often than the draft does.',\n'- Keep Markdown structure: ## sentence-case subheadings, paragraphs of 1 to 3 short sentences, any numbered list, the opening hook and the closing question. Keep length within about 15 percent of the original.',\n'- Keep the author\\'s first-person view throughout. Do not turn it into third person.',\n'- LinkedIn text: no hashtags, no emojis, keep each cited person named once with their tag, keep line breaks between short paragraphs, keep it 150 to 250 words.',\n'- Change only what needs changing. If a sentence is already human and clear, leave it alone.'\n].join('\\n');\nconst COMPELLING = [\n'',\n'COMPELLING CHECK (adapted from Kevin Hogan, \"How to Get Anyone to Say Yes in 8 Minutes or Less\", and Kevin Hogan and James Speakman, \"Covert Persuasion\"; adapted for a blog: no selling, the only call to action is a discussion question). After humanizing, check the piece against these 10 points and fix what is missing, using only facts already in the text:',\n'1. First four seconds: the title and first line are about the reader\\'s world (their problem) and lead with the strongest true claim or number. No warm-up.',\n'2. Start from what readers already believe, then extend it. Never tell them they are wrong; give a new fact that lets them change their mind.',\n'3. Flow: problem, cost of doing nothing, cause (explain WHY it happens; pair numbers with a \"because\"), what a better outcome looks like, possible answers as clear steps, one honest limit or open question.',\n'4. Moderate tension only, always followed by a path forward. Tone stays positive and future-looking.',\n'5. The reader can picture themselves in it at least once (\"Picture your HR service desk on Monday...\").',\n'6. Numbers are precise, conservative and attributed by name. No exaggeration.',\n'7. The author admits a limit or uncertainty at least once.',\n'8. Questions lead the reader to their own conclusion; no orders, no pressure.',\n'9. One core line the reader can repeat, used in the opening, the body and the close.',\n'10. Strong ending: restate the core idea in one sentence, then ONE specific discussion question asking readers which solution is right for them. No sales call to action, no product pitch, no downloads, no meeting asks.',\n'Never add fake urgency, invented scarcity, made-up names, dates, quotes or stories, hype words, or a common enemy that is a person or company (only a shared problem).',\n'For industry articles: the piece is a discussion generator on a trending industry problem. Do not sell or feature the author\\'s company; if the draft has a company section or pitch, cut it down to at most one short first-person line of experience that serves the problem.'\n].join('\\n');\nconst LIGHT = ptype === 'book_review' ? '\\n\\nThis is a BOOK REVIEW built on the author\\'s own write-up. Be light: fix only clear AI patterns (list above). Keep their own sentences and phrasing wherever they are already natural.' : '';\nconst OUT = '\\n\\nReturn JSON only, no other text: {\"title\": \"...\", \"body_md\": \"...\", \"linkedin_text\": \"...\", \"changes\": [\"short note of each kind of change you made\"], \"compelling\": {\"score\": 0, \"passed\": [\"point numbers met after your edit\"], \"fixed\": [\"what you fixed to meet a point\"], \"missing\": [\"points still not met and why (for example a fact the author must supply)\"]}}. score is 1 to 10 for the final text. If a part was given as empty, return it empty.';\nconst sys = SKILL + COMPELLING + LIGHT + (rules ? '\\n\\nHOUSE RULES FOR CONTEXT (do not rewrite to satisfy word-count or research rules; only keep the voice, tone and formatting rules intact):\\n' + rules.slice(0, 12000) : '') + OUT;\nconst user = 'TITLE:\\n' + title + '\\n\\nARTICLE (Markdown):\\n' + body + '\\n\\nLINKEDIN POST:\\n' + li;\nconst req = { model: 'anthropic/claude-opus-5.5', messages: [{ role: 'system', content: sys }, { role: 'user', content: user }], usage: { include: true }, reasoning: { effort: 'medium' }, max_tokens: 16000 };\nreturn [{ json: { input: { title: title, body_md: body, linkedin_text: li, post_type: ptype }, req: req } }];\n"
+      },
+      "id": "a5738622-671a-4356-b430-f1f5ddd2edb0"
+    },
+    {
+      "name": "Add tone duties",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Tone editor duties folded into the final editor pass (one LLM call instead of tone + humanizer).\nconst j = JSON.parse(JSON.stringify($input.first().json));\nconst pt = String((j.input && j.input.post_type) || 'industry');\nlet T = '';\nif (pt === 'industry') T = 'TONE EDITOR DUTIES (this pass replaces the separate tone editor): make the article warm, engaging and professional for the target reader on LinkedIn, in the author\\'s operator voice (rule 10), and remove every word, phrase and dash banned in rule 13. Follow rule 3: a strong opening hook (rule 12), data used to build credibility, balanced visual, auditory and kinesthetic language, a peer-to-peer voice, and a closing question. If it reads dry or like a report, rewrite sentences to bring it to life. Still no new facts, names, numbers or quotes, and every tag stays exactly as written.';\nelse if (pt === 'learning') T = 'TONE EDITOR DUTIES (this pass replaces the separate tone editor): make this personal learning post warm, sincere and readable on LinkedIn, in the author\\'s own first-person voice, grateful and never preachy. Remove every banned word, phrase and dash. Keep the hook strong. Still no new facts, names, numbers, quotes or events, and every tag stays exactly as written.';\nelse if (pt === 'book_review') T = 'TONE EDITOR DUTIES (this pass replaces the separate tone editor): keep it warm, sincere and grateful, and keep the author\\'s own wording and opinions; only smooth the flow and remove banned words and dashes.';\nif (T && j.req && j.req.messages && j.req.messages[0]) {\n  const s = String(j.req.messages[0].content);\n  const k = s.lastIndexOf('\\n\\nReturn JSON only');\n  j.req.messages[0].content = k > 0 ? s.slice(0, k) + '\\n\\n' + T + s.slice(k) : s + '\\n\\n' + T;\n}\nreturn [{ json: j }];\n"
+      },
+      "id": "aafd4a8b-0a46-4a6a-95b0-7fe88bd6afe7"
+    },
+    {
+      "name": "Humanizer (Opus 5.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "abf768ee-7a03-4349-92ed-c6e86ef7142b"
+    },
+    {
+      "name": "Check humanized text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Final-editor guard: keep the edited text only if no tag was added or lost, no quote was altered and no new number appeared. Never blocks a draft.\nconst src = $('Build humanizer request').first().json.input;\nconst r = $input.first().json || {};\nfunction answer(x) { const c = x && x.choices && x.choices[0] && x.choices[0].message; return c ? String(c.content || '') : ''; }\nfunction parseJ(t) { t = String(t || '').trim().replace(/^\\s*\\x60{3}(?:json)?/i, '').replace(/\\x60{3}\\s*$/, ''); const s = t.indexOf('{'), e = t.lastIndexOf('}'); if (s < 0 || e < 0) return null; try { return JSON.parse(t.slice(s, e + 1)); } catch (err) { return null; } }\nfunction straight(t) { return String(t || '').replace(/[\\u201C\\u201D\\u201E\\u201F\\u2033]/g, '\"').replace(/[\\u2018\\u2019\\u201A\\u201B\\u2032]/g, \"'\"); }\nfunction dashes(t) { return String(t || '').replace(/\\s*[\\u2014\\u2015]\\s*/g, ', ').replace(/(\\S)\\s+\\u2013\\s+(\\S)/g, '$1, $2'); }\nfunction tags(t) { const m = String(t || '').match(/\\[\\[[SP]:[^\\]]+\\]\\]/g) || []; return [...new Set(m.map(function (x) { return x.replace(/\\s+/g, ''); }))].sort().join('|'); }\nfunction quotes(t) { const out = []; straight(t).replace(/\"([^\"\\n]{12,}?)\"/g, function (m, q) { out.push(q.trim()); return m; }); return out; }\nfunction numList(t) { const m = straight(t).replace(/\\[\\[[SP]:[^\\]]+\\]\\]/g, '').match(/\\d[\\d,.]*\\d|\\d/g) || []; return [...new Set(m.map(function (x) { return x.replace(/[,.]$/, ''); }))]; }\nfunction newNums(a, b) { const A = numList(a); return numList(b).filter(function (x) { return A.indexOf(x) < 0; }); }\nfunction words(t) { return String(t || '').split(/\\s+/).filter(Boolean).length; }\nfunction check(a, b, kind) {\n  if (!String(a || '').trim()) return { ok: false, why: 'empty input', text: a };\n  if (!String(b || '').trim()) return { ok: false, why: 'no edited ' + kind, text: a };\n  const nb = dashes(straight(b)).trim();\n  if (tags(a) !== tags(nb)) return { ok: false, why: kind + ': source tags changed', text: a };\n  const na = straight(a); const bad = quotes(nb).filter(function (q) { return na.indexOf(q) < 0; });\n  if (bad.length) return { ok: false, why: kind + ': a quote changed (' + bad[0].slice(0, 60) + ')', text: a };\n  const nn = newNums(a, nb); if (nn.length) return { ok: false, why: kind + ': new number ' + nn[0], text: a };\n  const ra = words(nb) / Math.max(1, words(a));\n  if (ra < 0.7 || ra > 1.3) return { ok: false, why: kind + ': length changed too much (' + Math.round(ra * 100) + '%)', text: a };\n  return { ok: true, why: '', text: nb };\n}\nconst d = parseJ(answer(r));\nconst u = r.usage || {};\nconst run = { agent: 'humanizer', model: r.model || 'anthropic/claude-opus-5.5', tokens_in: u.prompt_tokens || 0, tokens_out: u.completion_tokens || 0, cost_usd: Number(u.cost || 0) };\nif (!d) {\n  const why = r.error ? ('model error: ' + String(r.error.message || JSON.stringify(r.error)).slice(0, 200)) : 'no usable answer';\n  return [{ json: { title: src.title, body_md: src.body_md, linkedin_text: src.linkedin_text, body_ok: false, li_ok: false, changes: [], compelling: null, note: 'Humanizer and compelling check skipped (' + why + '); the draft is unchanged.', run: run } }];\n}\nconst b = check(src.body_md, d.body_md, 'article');\nconst l = check(src.linkedin_text, d.linkedin_text, 'LinkedIn');\nlet t = src.title;\nif (b.ok && String(d.title || '').trim()) { const nt = dashes(straight(d.title)).trim(); if (tags(nt) === tags(src.title) && !newNums(src.title + ' ' + src.body_md, nt).length) t = nt; }\nconst parts = [];\nif (b.ok) parts.push('article'); if (l.ok) parts.push('LinkedIn post');\nconst skipped = [b, l].filter(function (x) { return !x.ok && x.why !== 'empty input'; }).map(function (x) { return x.why; });\nconst cp = (d.compelling && typeof d.compelling === 'object') ? d.compelling : null;\nconst cpNote = cp ? ' Compelling check: ' + (Number(cp.score) || '?') + '/10' + (Array.isArray(cp.fixed) && cp.fixed.length ? '; fixed: ' + cp.fixed.slice(0, 4).map(String).join('; ') : '') + (Array.isArray(cp.missing) && cp.missing.length ? '; still missing: ' + cp.missing.slice(0, 3).map(String).join('; ') : '') + '.' : '';\nconst note = (parts.length ? 'Humanizer and compelling check applied to the ' + parts.join(' and ') + '.' : 'Humanizer made no change.') + (skipped.length ? ' Kept the original where: ' + skipped.join('; ') + '.' : '') + ((b.ok || l.ok) ? cpNote : '');\nreturn [{ json: { title: t, body_md: b.text, linkedin_text: l.text, body_ok: b.ok, li_ok: l.ok, changes: Array.isArray(d.changes) ? d.changes.map(String).slice(0, 12) : [], compelling: cp, note: note, run: run } }];\n"
+      },
+      "id": "04d07ba9-89c8-45eb-a35f-b6db4761c8c3"
+    }
+  ],
+  "connections": {
+    "Called by article workflows": {
+      "main": [
+        [
+          {
+            "node": "Build humanizer request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build humanizer request": {
+      "main": [
+        [
+          {
+            "node": "Add tone duties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add tone duties": {
+      "main": [
+        [
+          {
+            "node": "Humanizer (Opus 5.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Humanizer (Opus 5.5)": {
+      "main": [
+        [
+          {
+            "node": "Check humanized text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Blog-Engine"
+    }
+  ]
+}
