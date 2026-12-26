@@ -4,7 +4,7 @@ Created by **Vinay Johar**, who designed the engine and shared it freely.
 
 ## Thank you
 
-- **Arijit Das**, for the hands-on experiments, the patience through every test run, and the ideas that made it work in practice.
+- **Arijeet Das**, for the hands-on experiments, the patience through every test run, and the ideas that made it work in practice.
 - **Reet Passi**, a young professional whose curiosity about agentic AI sparked the first experiments. Thank you for the push to try.
 
 ## Ideas and methods
